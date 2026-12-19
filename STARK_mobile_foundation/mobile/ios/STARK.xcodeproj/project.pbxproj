@@ -19,7 +19,7 @@
 /* End PBXFileReference section */
 /* Begin PBXGroup section */
 		A30000000000000000000001 = {isa = PBXGroup; children = (A30000000000000000000002 /* Sources */, A30000000000000000000003 /* Products */,); sourceTree = "<group>"; };
-		A30000000000000000000002 /* Sources */ = {isa = PBXGroup; path = Sources; sourceTree = "<group>"; children = (A20000000000000000000001, A20000000000000000000002, A20000000000000000000003, A20000000000000000000004,); };
+		A30000000000000000000002 /* Sources */ = {isa = PBXGroup; path = STARK/Sources; sourceTree = "<group>"; children = (A20000000000000000000001, A20000000000000000000002, A20000000000000000000003, A20000000000000000000004,); };
 		A30000000000000000000003 /* Products */ = {isa = PBXGroup; name = Products; sourceTree = "<group>"; children = (A20000000000000000000005,); };
 /* End PBXGroup section */
 /* Begin PBXNativeTarget section */
