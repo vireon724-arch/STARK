@@ -13,6 +13,8 @@ final class BrainConnection: ObservableObject {
     private static let maximumInboundBytes = 1_048_576
     private static let maximumOutboundBytes = 16_384
     private static let maximumLines = 500
+    private static let maximumDisplayedTextBytes = 8_192
+    private static let maximumIdentifierBytes = 256
     private static let handshakeTimeoutSeconds: UInt64 = 12
 
     @Published private(set) var isConnected = false
@@ -165,7 +167,22 @@ final class BrainConnection: ObservableObject {
                     return
                 }
 
-                await handle(type: type, data: payload, using: task)
+                let envelopeSession: String?
+                if let rawSession = object["session"] {
+                    guard let value = rawSession as? String,
+                          !value.isEmpty,
+                          value.lengthOfBytes(using: .utf8) <= Self.maximumIdentifierBytes else {
+                        disconnect(keepStatus: true)
+                        status = "Rejected malformed protocol envelope: invalid session identifier."
+                        appendLine(.system, status)
+                        return
+                    }
+                    envelopeSession = value
+                } else {
+                    envelopeSession = nil
+                }
+
+                await handle(type: type, data: payload, envelopeSession: envelopeSession, using: task)
             } catch {
                 guard socket === task else { return }
                 let message = "Connection ended: \(error.localizedDescription)"
@@ -180,20 +197,43 @@ final class BrainConnection: ObservableObject {
     private func handle(
         type: String,
         data: [String: Any],
+        envelopeSession: String?,
         using task: URLSessionWebSocketTask
     ) async {
         guard socket === task else { return }
 
+        // Ignore application events until the handshake is complete.
+        // If an envelope session is supplied, it must match the active session.
+        if type != "session.created" {
+            guard isConnected, let activeSessionID = sessionID else { return }
+            if let envelopeSession, envelopeSession != activeSessionID {
+                disconnect(keepStatus: true)
+                status = "Disconnected: incoming event belongs to a different Brain session."
+                appendLine(.system, status)
+                return
+            }
+        }
+
         switch type {
         case "session.created":
+            guard !isConnected else {
+                disconnect(keepStatus: true)
+                status = "Rejected unexpected duplicate session.created event."
+                appendLine(.system, status)
+                return
+            }
+
             guard
                 let newSessionID = data["session"] as? String,
                 !newSessionID.isEmpty,
+                newSessionID.lengthOfBytes(using: .utf8) <= Self.maximumIdentifierBytes,
                 let brainName = data["brain"] as? String,
-                !brainName.isEmpty
+                !brainName.isEmpty,
+                brainName.lengthOfBytes(using: .utf8) <= Self.maximumIdentifierBytes,
+                envelopeSession == nil || envelopeSession == newSessionID
             else {
                 disconnect(keepStatus: true)
-                status = "Rejected invalid session.created: expected non-empty session and brain fields."
+                status = "Rejected invalid session.created: invalid or mismatched session and brain fields."
                 appendLine(.system, status)
                 return
             }
@@ -295,7 +335,15 @@ final class BrainConnection: ObservableObject {
     }
 
     private func appendLine(_ kind: ChatLine.Kind, _ text: String) {
-        lines.append(ChatLine(kind: kind, text: text))
+        // Bound retained UI text independently of the inbound frame-size limit.
+        let prefix = text.utf8.prefix(Self.maximumDisplayedTextBytes)
+        let boundedText = String(bytes: prefix, encoding: .utf8)
+            ?? String(text.prefix(2_048))
+        let displayText = boundedText.utf8.count < text.utf8.count
+            ? boundedText + "… [message truncated]"
+            : boundedText
+
+        lines.append(ChatLine(kind: kind, text: displayText))
         if lines.count > Self.maximumLines {
             lines.removeFirst(lines.count - Self.maximumLines)
         }
