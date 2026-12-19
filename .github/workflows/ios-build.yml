@@ -14,14 +14,15 @@ on:
 jobs:
   build:
     runs-on: macos-15
+
     steps:
       - uses: actions/checkout@v4
+
       - name: Build iOS Simulator app
-        run: >-
-          xcodebuild
-          -project STARK_mobile_foundation/mobile/ios/STARK.xcodeproj
-          -scheme STARK
-          -sdk iphonesimulator
-          -destination 'generic/platform=iOS Simulator'
-          CODE_SIGNING_ALLOWED=NO
-          build
+        run: |
+          xcodebuild \
+            -project STARK_mobile_foundation/mobile/ios/STARK.xcodeproj \
+            -scheme STARK \
+            -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' \
+            CODE_SIGNING_ALLOWED=NO

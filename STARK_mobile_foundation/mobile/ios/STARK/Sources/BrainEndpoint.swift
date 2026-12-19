@@ -3,21 +3,36 @@ import Foundation
 enum BrainEndpoint {
     static func validate(_ rawValue: String) throws -> URL {
         let value = rawValue.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let url = URL(string: value),
-              let scheme = url.scheme?.lowercased(),
-              ["ws", "wss"].contains(scheme),
-              url.host != nil,
-              url.path == "/v1/session" else {
+
+        guard
+            let components = URLComponents(string: value),
+            let scheme = components.scheme?.lowercased(),
+            scheme == "ws" || scheme == "wss",
+            let host = components.host,
+            !host.isEmpty,
+            components.path == "/v1/session",
+            components.user == nil,
+            components.password == nil,
+            components.query == nil,
+            components.fragment == nil,
+            let url = components.url
+        else {
             throw EndpointError.invalid
         }
-        if scheme == "ws" && !isLoopback(url.host) {
+
+        if scheme == "ws" && !isLoopback(host) {
             throw EndpointError.insecureRemote
         }
+
         return url
     }
 
-    static func isLoopback(_ host: String?) -> Bool {
-        guard let host = host?.lowercased() else { return false }
+    static func isLoopback(_ rawHost: String?) -> Bool {
+        guard let rawHost = rawHost?.lowercased() else { return false }
+        let host = rawHost.hasPrefix("[") && rawHost.hasSuffix("]")
+            ? String(rawHost.dropFirst().dropLast())
+            : rawHost
+
         return ["localhost", "127.0.0.1", "::1"].contains(host)
     }
 }
@@ -29,9 +44,9 @@ enum EndpointError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .invalid:
-            return "Enter a valid WebSocket URL ending in /v1/session."
+            return "Enter a valid WebSocket URL ending in /v1/session. Credentials, query strings, and fragments are not allowed."
         case .insecureRemote:
-            return "Unencrypted WebSocket connections are allowed only on loopback addresses. Use WSS for remote or LAN connections after the secure gateway is available."
+            return "Unencrypted WebSocket connections are allowed only on loopback addresses. Remote connections require the secure gateway."
         }
     }
 }
