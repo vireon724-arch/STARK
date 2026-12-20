@@ -10,6 +10,7 @@ struct BrainEndpointTests {
 
     private static func testEndpointValidation() {
         expectValid("ws://localhost:8765/v1/session")
+        expectValid("ws://localhost:8765/v1/mobile-session")
         expectValid("ws://127.0.0.1:8765/v1/session")
         expectValid("ws://[::1]:8765/v1/session")
         expectValid("wss://brain.example.com/v1/session")
