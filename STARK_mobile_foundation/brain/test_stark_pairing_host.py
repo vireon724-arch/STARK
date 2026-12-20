@@ -6,6 +6,7 @@ import unittest
 from types import SimpleNamespace
 
 from mobile_pairing_aead import AES256GCMEnvelope
+from mobile_gateway import _ActiveMobileSession
 from owner_pairing_admin import OwnerPairingAdmin
 from persistent_mobile_pairing import PersistentMobilePairingAuthority
 from stark_pairing_host import build_pairing_components
@@ -138,6 +139,25 @@ class StarkPairingHostTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(redeem_socket.sent[-1]["type"], "pairing.credential")
         self.assertEqual(redeem_socket.sent[-1]["data"]["device_id"], device_id)
         self.assertEqual(len(redeem_socket.sent[-1]["data"]["credential"]), 64)
+
+        class ActiveSocket:
+            def __init__(self):
+                self.closed = None
+
+            async def close(self, code, reason):
+                self.closed = (code, reason)
+
+        active_socket = ActiveSocket()
+        self.components.mobile_gateway._active[device_id] = _ActiveMobileSession(
+            device_id, active_socket, object()
+        )
+        revoke_socket = AdminWebSocket("device.revoke", {
+            "action": "device.revoke",
+            "device_id": device_id,
+        })
+        await self.components.router(revoke_socket)
+        self.assertEqual(active_socket.closed, (1008, "mobile device revoked"))
+        self.assertFalse(self.authority.is_device_active(device_id))
 
         replay_socket = EnrollmentWebSocket("pairing.redeem", {
             "ticket": ticket,
