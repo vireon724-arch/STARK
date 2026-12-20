@@ -72,10 +72,12 @@ class MobileGatewayTests(unittest.IsolatedAsyncioTestCase):
         self.device_id, self.credential = self.authority.take_approved_credential(ticket)
         self.hub = SimpleNamespace(cfg=object(), task_ids=lambda: 1, sessions=set())
         self.sessions = []
+
         def factory(*args, **kwargs):
             session = FakeSession(*args, **kwargs)
             self.sessions.append(session)
             return session
+
         self.gateway = MobileGateway(
             self.hub, MobileSessionAuthorizer(self.authority),
             session_factory=factory,
@@ -92,8 +94,11 @@ class MobileGatewayTests(unittest.IsolatedAsyncioTestCase):
             msg("auth.start", {"device_id": self.device_id, "session_id": session_id}),
             msg("auth.proof", {"nonce": nonce, "proof": proof}),
             msg("session.create", {
-                "owner_token": "ignored", "owner_proof": "ignored",
-                "mode": "drive", "capabilities": ["computer.input"],
+                "owner_token": "must-not-forward",
+                "owner_proof": "must-not-forward",
+                "mode": "drive",
+                "capabilities": ["computer.input", "screen.capture"],
+                "arbitrary_admin_field": True,
             }),
             *events,
         ])
@@ -101,17 +106,57 @@ class MobileGatewayTests(unittest.IsolatedAsyncioTestCase):
         return ws
 
     async def test_mobile_session_is_non_owner_and_separate_from_hub(self):
-        ws = await self._connect([msg("input.text.append", {"text": "hello"})])
+        ws = await self._connect([
+            msg("input.text.append", {
+                "text": "hello",
+                "replay": True,
+                "spoken": True,
+                "owner_proof": "forged",
+                "capability": "computer.input",
+            })
+        ])
         session = self.sessions[0]
         self.assertFalse(session.owner)
         self.assertIsNone(session.owner_proof)
-        self.assertEqual(session.created_payload["mode"], "dry-run")
-        self.assertEqual(session.created_payload["capabilities"], [])
-        self.assertEqual(session.received[0]["data"]["text"], "hello")
+        self.assertEqual(
+            session.created_payload,
+            {
+                "mode": "dry-run",
+                "modes": ["dry-run"],
+                "drive_consent": False,
+                "confirmations": True,
+                "capture": "app",
+                "capabilities": [],
+                "app_notes": False,
+            },
+        )
+        self.assertEqual(
+            session.received,
+            [{
+                "type": "input.text.append",
+                "data": {"text": "hello", "replay": False, "spoken": False},
+            }],
+        )
         self.assertNotIn(session, self.hub.sessions)
         self.assertNotIn(session, self.gateway.mobile_sessions)
         self.assertTrue(session.closed)
         self.assertIsNone(ws.close_info)
+
+    async def test_invalid_proof_never_constructs_a_freefall_session(self):
+        ws = FakeWebSocket([
+            msg("auth.start", {
+                "device_id": self.device_id,
+                "session_id": "session_invalid",
+            }),
+            msg("auth.proof", {
+                "nonce": "a" * 64,
+                "proof": "0" * 64,
+            }),
+        ])
+        await self.gateway(ws)
+        self.assertEqual(self.sessions, [])
+        self.assertEqual(ws.close_info[0], 1008)
+        self.assertEqual(ws.close_info[1], "mobile authentication or session rejected")
 
     async def test_client_cannot_send_computer_or_screen_events(self):
         ws = await self._connect([msg("computer.commands", {"commands": []})])
@@ -127,8 +172,10 @@ class MobileGatewayTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_router_preserves_desktop_route_and_denies_unconfigured_mobile(self):
         called = []
+
         async def desktop(ws):
             called.append("desktop")
+
         hub = SimpleNamespace(websocket=desktop)
         router = __import__("mobile_gateway").make_websocket_router(hub)
         desktop_ws = FakeWebSocket([])
@@ -147,6 +194,7 @@ class MobileGatewayTests(unittest.IsolatedAsyncioTestCase):
         proof = make_mobile_device_proof(self.credential, self.device_id, nonce, session_id)
         entered = asyncio.Event()
         release = asyncio.Event()
+
         class HeldWebSocket(FakeWebSocket):
             async def recv(self):
                 if self.incoming:
@@ -154,6 +202,7 @@ class MobileGatewayTests(unittest.IsolatedAsyncioTestCase):
                 entered.set()
                 await release.wait()
                 raise StopAsyncIteration
+
         ws = HeldWebSocket([
             msg("auth.start", {"device_id": self.device_id, "session_id": session_id}),
             msg("auth.proof", {"nonce": nonce, "proof": proof}),
