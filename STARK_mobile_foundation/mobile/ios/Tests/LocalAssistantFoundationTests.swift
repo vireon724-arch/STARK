@@ -1,0 +1,54 @@
+import Foundation
+
+@main
+enum LocalAssistantFoundationTests {
+    static func main() throws {
+        try testLocalChatHistoryRoundTrip()
+        testToolPermissionsDefaultDeny()
+        print("Local assistant foundation tests passed.")
+    }
+
+    private static func testLocalChatHistoryRoundTrip() throws {
+        try LocalChatHistoryStore.clear()
+        let expected = [
+            LocalStoredChatLine(kind: .user, text: "Hello STARK"),
+            LocalStoredChatLine(kind: .assistant, text: "Hello. I am running locally.")
+        ]
+        try LocalChatHistoryStore.save(expected)
+        let restored = LocalChatHistoryStore.load()
+        precondition(restored.count == 2, "Chat history count did not round-trip.")
+        precondition(restored[0].id == expected[0].id, "Chat history identity changed.")
+        precondition(restored[0].kind == .user && restored[0].text == expected[0].text)
+        precondition(restored[1].kind == .assistant && restored[1].text == expected[1].text)
+
+        let longHistory = (0..<140).map { index in
+            LocalStoredChatLine(kind: index.isMultiple(of: 2) ? .user : .assistant,
+                                text: "Message \(index)")
+        }
+        try LocalChatHistoryStore.save(longHistory)
+        let bounded = LocalChatHistoryStore.load()
+        precondition(bounded.count == 120, "History must remain bounded to 120 messages.")
+        precondition(bounded.first?.id == longHistory[20].id, "History should retain the newest messages.")
+
+        try LocalChatHistoryStore.clear()
+        precondition(LocalChatHistoryStore.load().isEmpty, "Clear must remove persisted chat history.")
+    }
+
+    private static func testToolPermissionsDefaultDeny() {
+        let broker = STARKToolPermissionBroker()
+        for capability in STARKToolCapability.allCases {
+            guard let request = STARKToolActionRequest(
+                capability: capability,
+                summary: "Test action for \(capability.title)"
+            ) else {
+                preconditionFailure("Valid test action request was rejected.")
+            }
+            if case .some = broker.approve(request, userConfirmed: true) {
+                preconditionFailure("A disabled tool capability received approval.")
+            }
+        }
+
+        let invalidRequest = STARKToolActionRequest(capability: .webLookup, summary: "   ")
+        precondition(invalidRequest == nil, "Empty action summaries must be rejected.")
+    }
+}
