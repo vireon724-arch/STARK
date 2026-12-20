@@ -51,3 +51,15 @@ This document is the acceptance ledger for the agreed iPad-first final developme
 - **Release-ready**: all applicable implementation, security, CI, device, signing, and privacy gates passed.
 
 A feature must not be called complete based on implementation alone.
+
+
+## Latest development checkpoint — 20 Dec 2026
+
+- [x] Persistent pairing proof verification is serialized with challenge consumption and revocation in one SQLite write transaction; revoked devices are rejected in that transaction.
+- [x] Regression coverage added for concurrent challenge verification (exactly one verifier succeeds) and session-bound challenge consumption (wrong-session verification cannot consume the valid challenge).
+- [x] Latest source commit `5354b3c2c5280d614ae95e04ae4b1f826753f144` passed push workflow #50655223443 and PR workflow #50655226583. Both completed the mobile auth/gateway, Swift transport/lifecycle, local assistant storage/permission, iOS package resolution, unsigned Debug/Release build, and artifact-upload steps.
+- [ ] Production AEAD provider and stable key-management integration; no test cipher may be used in production.
+- [ ] Owner-authenticated pairing administration, native pairing approval UI, credential redemption transport, and end-to-end host deployment.
+- [ ] Physical iPad A16 acceptance measurements, full final regression pass, signing/distribution, and release review.
+
+This checkpoint does not change the release boundary: no public/LAN Gateway, no remote tool execution, no production pairing claim, and no PR merge. `main` remains untouched.
