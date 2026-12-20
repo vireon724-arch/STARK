@@ -1,6 +1,6 @@
 # STARK mobile gateway integration — implementation plan
 
-Status: source-level integration design; no gateway route or remote listener is enabled.
+Status: host-side gateway handler and route dispatcher implemented on the pinned source seam. No public listener, persistent device registry, or remote WSS deployment is enabled.
 
 ## Pinned upstream and verified seam
 
@@ -38,11 +38,16 @@ The mobile handler must:
 
 The separate collection is a security boundary, not merely bookkeeping. Tests must prove a mobile session is invisible to the existing `Hub.control()` selection logic even when a desktop session is also active.
 
-## Why integration is not being wired into the current app yet
+## Implemented host-side adapter
 
-The STARK repository currently contains the mobile auth/pairing prototypes and a `freefall-main.zip` archive, but not an extracted, importable, pinned Freefall Python package with a verified build/install path. The current CI tests the prototypes and iOS foundation; it does not import the actual upstream `Hub` or `Session`.
+- The exact upstream Freefall commit is pinned as the `vendor/freefall` Git submodule; CI checks out and verifies that exact commit.
+- `brain/mobile_gateway.py` implements a separate `/v1/mobile-session` handler. It creates a real upstream `Session` only after mobile proof verification, then explicitly sets `owner=False` and `owner_proof=None` before calling `Session.create()` with the server-generated restricted payload.
+- Mobile sessions are tracked in `MobileGateway.mobile_sessions`, never inserted into `Hub.sessions`; the desktop `Hub.control()` selection set therefore remains separate.
+- The handler uses a three-step auth exchange (start, challenge/proof, session.create), 10-second handshake timeout, 300-second idle timeout, bounded messages, and a text-only post-auth event allowlist. Binary media, screen/audio, client state, arbitrary event types, and computer-command events are rejected.
+- Device revocation invalidates future challenges and closes the active mobile socket. A route dispatcher preserves the upstream `/v1/session` desktop handler and denies the mobile route when no gateway is explicitly supplied.
+- CI verifies the pinned upstream source contract and tests non-owner enforcement, restricted payload, route separation, forbidden event rejection, and active-session revocation.
 
-Do not create a fake adapter that claims to be integrated while it cannot run against the real pinned Freefall classes. First vendor or package the exact upstream revision reproducibly, document its license and update procedure, and add it to the Python CI environment. Then implement and test the handler against those real classes.
+This is a tested host-side adapter, not a production deployment. The current pairing authority remains in-memory and is test/prototype-only. The route dispatcher is not yet wired into a deployed Freefall host process, and the mobile iOS client has not yet implemented the new auth handshake. Do not expose this handler publicly until a persistent transactional device registry, explicit host approval/provisioning UI, credential rotation, rate limiting, TLS/WSS termination, strict host/origin allow-list, connection limits, redacted audit logs, and end-to-end host tests are complete.
 
 ## Required tests before enabling the route
 
