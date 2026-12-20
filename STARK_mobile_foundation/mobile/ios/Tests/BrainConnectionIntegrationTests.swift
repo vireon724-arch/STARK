@@ -62,6 +62,7 @@ struct BrainConnectionIntegrationTests {
         await testReconnectUsesFreshTransport()
         await testAutomaticReconnectAfterTransientDrop()
         await testPolicyCloseStopsAutomaticReconnect()
+        await testBackgroundSuspendAndForegroundResume()
         print("STARK BrainConnection integration tests passed.")
     }
 
@@ -239,6 +240,42 @@ struct BrainConnectionIntegrationTests {
         await waitUntil("Policy close was not handled") { connection.status.contains("Connection ended") }
         try? await Task.sleep(nanoseconds: 80_000_000)
         expect(count == 1, "Policy close (revoked/denied) must not trigger automatic reconnect.")
+        connection.disconnect()
+    }
+
+    private static func testBackgroundSuspendAndForegroundResume() async {
+        let first = FakeBrainSocket()
+        let second = FakeBrainSocket()
+        var count = 0
+        let connection = BrainConnection(
+            handshakeTimeoutNanoseconds: 2_000_000_000,
+            deviceID: "ipad-device-lifecycle",
+            credentialProvider: { _ in Data((0..<32).map(UInt8.init)) },
+            socketFactory: { _ in
+                count += 1
+                return count == 1 ? first : second
+            }
+        )
+
+        await connection.connect(to: "wss://brain.example.com/v1/mobile-session")
+        await waitUntil("Foreground test transport did not start") { !first.sentMessages.isEmpty }
+        let firstSession = (decode(first.sentMessages[0])["data"] as? [String: Any])?["session_id"] as? String ?? ""
+        first.push(#"{"type":"auth.challenge","data":{"session_id":"\#(firstSession)","nonce":"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"}}"#)
+        await waitUntil("Foreground test proof was not sent") { first.sentMessages.count >= 3 }
+        first.push(#"{"type":"session.created","id":"lifecycle-first","ts":1,"session":"\#(firstSession)","data":{"session":"\#(firstSession)","brain":"fake-brain"}}"#)
+        await waitUntil("Foreground test did not connect") { connection.isConnected }
+
+        connection.suspendForBackground()
+        expect(!connection.isConnected, "Background suspension must close the mobile session.")
+        expect(first.wasCancelled, "Background suspension must cancel the previous transport.")
+        connection.resumeAfterForeground()
+        await waitUntil("Foreground resume did not create a fresh transport") { !second.sentMessages.isEmpty }
+        let secondSession = (decode(second.sentMessages[0])["data"] as? [String: Any])?["session_id"] as? String ?? ""
+        expect(secondSession != firstSession, "Foreground resume must use a fresh session identifier.")
+        second.push(#"{"type":"auth.challenge","data":{"session_id":"\#(secondSession)","nonce":"eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"}}"#)
+        await waitUntil("Foreground resume proof was not sent") { second.sentMessages.count >= 3 }
+        second.push(#"{"type":"session.created","id":"lifecycle-second","ts":2,"session":"\#(secondSession)","data":{"session":"\#(secondSession)","brain":"fake-brain"}}"#)
+        await waitUntil("Foreground resume did not reconnect") { connection.isConnected }
         connection.disconnect()
     }
 
