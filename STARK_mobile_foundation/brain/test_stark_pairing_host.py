@@ -114,6 +114,35 @@ class StarkPairingHostTests(unittest.IsolatedAsyncioTestCase):
         second.acquire()
         second.close()
 
+    async def test_remote_listener_requires_explicit_tls_and_exact_origin(self):
+        from stark_pairing_host import serve_with_pairing
+
+        with self.assertRaises(ValueError):
+            await serve_with_pairing(
+                object(), database_path=os.path.join(self.tmp.name, "remote.sqlite3"),
+                host="192.0.2.20", allow_remote=False
+            )
+        with self.assertRaises(ValueError):
+            await serve_with_pairing(
+                object(), database_path=os.path.join(self.tmp.name, "remote.sqlite3"),
+                host="192.0.2.20", allow_remote=True, origins=["https://stark.local"]
+            )
+        with self.assertRaises(ValueError):
+            await serve_with_pairing(
+                object(), database_path=os.path.join(self.tmp.name, "remote.sqlite3"),
+                host="192.0.2.20", allow_remote=True,
+                ssl_context=object(), origins=["https://untrusted.example"]
+            )
+
+    async def test_loopback_plaintext_is_the_only_default_listener_mode(self):
+        from stark_pairing_host import _is_loopback_host
+
+        self.assertTrue(_is_loopback_host("127.0.0.1"))
+        self.assertTrue(_is_loopback_host("::1"))
+        self.assertTrue(_is_loopback_host("localhost"))
+        self.assertFalse(_is_loopback_host("192.0.2.20"))
+        self.assertFalse(_is_loopback_host("stark.local"))
+
     async def test_owner_approval_and_one_time_enrollment_are_wired_end_to_end(self):
         ticket_socket = AdminWebSocket("ticket.create", {"action": "ticket.create"})
         await self.components.router(ticket_socket)
