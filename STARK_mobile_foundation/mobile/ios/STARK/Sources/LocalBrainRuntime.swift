@@ -52,7 +52,13 @@ enum LocalModelStore {
         var values = URLResourceValues()
         values.isExcludedFromBackup = true
         var mutableDirectory = directory
-        try? mutableDirectory.setResourceValues(values)
+        try mutableDirectory.setResourceValues(values)
+        #if os(iOS)
+        try FileManager.default.setAttributes(
+            [.protectionKey: FileProtectionType.complete],
+            ofItemAtPath: directory.path
+        )
+        #endif
         return directory.appendingPathComponent(LocalModelCatalog.fileName)
     }
 
