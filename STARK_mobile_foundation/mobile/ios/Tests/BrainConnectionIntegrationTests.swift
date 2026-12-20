@@ -63,6 +63,7 @@ struct BrainConnectionIntegrationTests {
         await testAutomaticReconnectAfterTransientDrop()
         await testPolicyCloseStopsAutomaticReconnect()
         await testBackgroundSuspendAndForegroundResume()
+        await testManualDisconnectCancelsPendingReconnect()
         print("STARK BrainConnection integration tests passed.")
     }
 
@@ -277,6 +278,36 @@ struct BrainConnectionIntegrationTests {
         second.push(#"{"type":"session.created","id":"lifecycle-second","ts":2,"session":"\#(secondSession)","data":{"session":"\#(secondSession)","brain":"fake-brain"}}"#)
         await waitUntil("Foreground resume did not reconnect") { connection.isConnected }
         connection.disconnect()
+    }
+
+    private static func testManualDisconnectCancelsPendingReconnect() async {
+        let first = FakeBrainSocket()
+        var count = 0
+        let connection = BrainConnection(
+            handshakeTimeoutNanoseconds: 2_000_000_000,
+            reconnectBaseNanoseconds: 150_000_000,
+            maximumReconnectAttempts: 3,
+            deviceID: "ipad-device-manual-cancel",
+            credentialProvider: { _ in Data((0..<32).map(UInt8.init)) },
+            socketFactory: { _ in
+                count += 1
+                return first
+            }
+        )
+        await connection.connect(to: "wss://brain.example.com/v1/mobile-session")
+        await waitUntil("Manual-cancel transport did not start") { !first.sentMessages.isEmpty }
+        let session = (decode(first.sentMessages[0])["data"] as? [String: Any])?["session_id"] as? String ?? ""
+        first.push(#"{"type":"auth.challenge","data":{"session_id":"\#(session)","nonce":"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"}}"#)
+        await waitUntil("Manual-cancel proof was not sent") { first.sentMessages.count >= 3 }
+        first.push(#"{"type":"session.created","id":"manual-cancel","ts":1,"session":"\#(session)","data":{"session":"\#(session)","brain":"fake-brain"}}"#)
+        await waitUntil("Manual-cancel test did not connect") { connection.isConnected }
+
+        first.failReceive(URLError(.networkConnectionLost))
+        await waitUntil("Reconnect was not scheduled") { connection.isReconnecting }
+        connection.disconnect()
+        try? await Task.sleep(nanoseconds: 250_000_000)
+        expect(count == 1, "Manual disconnect must cancel a pending reconnect.")
+        expect(!connection.isReconnecting && !connection.isConnected, "Manual disconnect must clear reconnect state.")
     }
 
     private static func decode(_ text: String) -> [String: Any] {
