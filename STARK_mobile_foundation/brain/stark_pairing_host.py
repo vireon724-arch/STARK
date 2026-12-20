@@ -29,17 +29,42 @@ from persistent_mobile_pairing import PersistentMobilePairingAuthority
 _STARK_ORIGIN = "https://stark.local"
 
 
+def _ensure_private_state_directory(path: Path) -> None:
+    requested = path.expanduser()
+    if requested.exists() and requested.is_symlink():
+        raise PermissionError("pairing state directory must not be a symlink")
+    requested.mkdir(mode=0o700, parents=True, exist_ok=True)
+    resolved = requested.resolve()
+    home = Path.home().resolve()
+    try:
+        if os.path.commonpath((str(home), str(resolved))) != str(home):
+            raise PermissionError("pairing state must remain under the current user profile")
+    except ValueError as exc:
+        raise PermissionError("invalid pairing state directory") from exc
+
+    if os.name == "posix":
+        current = resolved
+        while current != home:
+            info = current.stat()
+            if info.st_uid != os.getuid() or info.st_mode & 0o022:
+                raise PermissionError("pairing state path must be user-owned and not group/world writable")
+            if current == resolved and info.st_mode & 0o077:
+                os.chmod(current, 0o700)
+                info = current.stat()
+                if info.st_mode & 0o077:
+                    raise PermissionError("pairing state directory must be private")
+            current = current.parent
+        home_info = home.stat()
+        if home_info.st_uid != os.getuid() or home_info.st_mode & 0o022:
+            raise PermissionError("user home directory is not safe for pairing state")
+
+
 class OwnerAdminAuditLog:
     """Append-only, private audit records containing no authentication secrets."""
 
     def __init__(self, path: str):
         self.path = Path(path)
-        self.path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-        if os.name == "posix":
-            os.chmod(self.path.parent, 0o700)
-            directory_info = self.path.parent.stat()
-            if directory_info.st_uid != os.getuid() or directory_info.st_mode & 0o077:
-                raise PermissionError("pairing state directory must be private and owned by this user")
+        _ensure_private_state_directory(self.path.parent)
         self._lock = threading.Lock()
 
     def __call__(self, action: str, resource_id: str, outcome: str) -> None:
@@ -178,20 +203,8 @@ async def serve_with_pairing(
     requested_db_path = Path(database_path).expanduser()
     if requested_db_path.exists() and requested_db_path.is_symlink():
         raise PermissionError("pairing database must not be a symlink")
+    _ensure_private_state_directory(requested_db_path.parent)
     db_path = requested_db_path.resolve()
-    db_path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-    if os.name == "posix":
-        os.chmod(db_path.parent, 0o700)
-        directory_info = db_path.parent.stat()
-        if directory_info.st_uid != os.getuid() or directory_info.st_mode & 0o077:
-            raise PermissionError("pairing database directory must be private and owned by this user")
-    elif os.name == "nt":
-        home = Path.home().resolve()
-        try:
-            if os.path.commonpath((str(home), str(db_path))) != str(home):
-                raise PermissionError("Windows pairing state must remain under the current user profile")
-        except ValueError as exc:
-            raise PermissionError("invalid Windows pairing state path") from exc
 
     authority = PersistentMobilePairingAuthority.from_platform_keystore(str(db_path))
     try:
