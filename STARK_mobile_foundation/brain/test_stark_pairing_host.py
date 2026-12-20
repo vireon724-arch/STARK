@@ -188,6 +188,30 @@ class StarkPairingHostTests(unittest.IsolatedAsyncioTestCase):
         await self.components.router(replay_socket)
         self.assertEqual(replay_socket.sent[-1]["type"], "pairing.unavailable")
 
+        new_ticket_socket = AdminWebSocket("ticket.create", {"action": "ticket.create"})
+        await self.components.router(new_ticket_socket)
+        new_ticket = new_ticket_socket.sent[-1]["data"]["result"]["ticket"]
+        new_request = EnrollmentWebSocket("pairing.request", {
+            "ticket": new_ticket,
+            "device_id": device_id,
+            "device_name": "STARK iPad",
+        })
+        await self.components.router(new_request)
+        new_pending = self.authority.list_pending_pairings()[0]
+        new_approve = AdminWebSocket("pairing.approve", {
+            "action": "pairing.approve",
+            "request_id": new_pending["request_id"],
+            "device_id": device_id,
+        })
+        await self.components.router(new_approve)
+        new_redeem = EnrollmentWebSocket("pairing.redeem", {
+            "ticket": new_ticket,
+            "device_id": device_id,
+        })
+        await self.components.router(new_redeem)
+        self.assertEqual(new_redeem.sent[-1]["type"], "pairing.credential")
+        self.assertTrue(self.authority.is_device_active(device_id))
+
 
 if __name__ == "__main__":
     unittest.main()
