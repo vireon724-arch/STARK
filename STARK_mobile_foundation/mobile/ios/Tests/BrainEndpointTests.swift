@@ -45,7 +45,16 @@ struct BrainEndpointTests {
         expectEnvelopeInvalid(#"{"type":"say","data":[]}"#)
         expectEnvelopeInvalid(#"{"type":"say","data":{},"session":""}"#)
         expectEnvelopeInvalid(#"{"type":"say","data":{},"session":7}"#)
-        expectEnvelopeInvalid(#"{"type":"say","data":{},"session":"\(String(repeating: "x", count: 257))"}"#)
+        let oversizedSessionObject: [String: Any] = [
+            "type": "say",
+            "data": [String: Any](),
+            "session": String(repeating: "x", count: 257)
+        ]
+        let oversizedSessionData = try! JSONSerialization.data(withJSONObject: oversizedSessionObject)
+        expect(
+            BrainEnvelope.decode(oversizedSessionData) == nil,
+            "Session identifiers longer than 256 UTF-8 bytes must be rejected."
+        )
         expectEnvelopeInvalid("not JSON")
     }
 
