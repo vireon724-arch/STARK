@@ -48,6 +48,47 @@ enum BrainOwnerProof {
         )
     }
 
+    /// Creates an owner proof bound to one exact pairing-admin action and resource.
+    /// This is intentionally separate from the Freefall session-owner proof.
+    static func makePairingAdminProof(
+        token: String,
+        nonce: String,
+        action: String,
+        resourceID: String
+    ) -> String? {
+        guard let key = validatedKey(token),
+              isValidNonce(nonce),
+              isValidAdminAction(action),
+              isValidAdminResource(resourceID) else {
+            return nil
+        }
+        let message = Data(
+            ("STARK owner pairing admin v1\\n" + nonce + "\\n" + action + "\\n" + resourceID).utf8
+        )
+        let code = HMAC<SHA256>.authenticationCode(for: message, using: key)
+        return code.map { String(format: "%02x", $0) }.joined()
+    }
+
+    private static func isValidAdminAction(_ value: String) -> Bool {
+        let bytes = Array(value.utf8)
+        guard (2...64).contains(bytes.count),
+              (97...122).contains(bytes[0]) else { return false }
+        return bytes.allSatisfy {
+            (97...122).contains($0) || (48...57).contains($0)
+                || $0 == 45 || $0 == 46 || $0 == 95
+        }
+    }
+
+    private static func isValidAdminResource(_ value: String) -> Bool {
+        let bytes = Array(value.utf8)
+        guard (1...256).contains(bytes.count) else { return false }
+        return bytes.allSatisfy {
+            (48...57).contains($0) || (65...90).contains($0)
+                || (97...122).contains($0) || $0 == 45 || $0 == 95
+                || $0 == 46 || $0 == 58
+        }
+    }
+
     private static func makeProof(token: String, role: Role, nonce: String) -> String? {
         guard let message = message(for: role, nonce: nonce),
               let key = validatedKey(token) else {
