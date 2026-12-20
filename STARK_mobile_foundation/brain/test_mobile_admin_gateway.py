@@ -87,6 +87,13 @@ class MobileAdminGatewayTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(websocket.sent[-1]["data"]["ok"])
         self.assertTrue(websocket.sent[-1]["data"]["result"]["ticket"])
 
+    async def test_remote_plaintext_transport_is_rejected(self):
+        websocket = FakeWebSocket(self.OWNER_TOKEN)
+        websocket.remote_address = ("192.0.2.10", 34567)
+        await self.gateway(websocket)
+        self.assertEqual(websocket.closed, (1008, "secure transport required"))
+        self.assertEqual(websocket.sent, [])
+
     async def test_invalid_owner_proof_is_denied_without_result(self):
         websocket = FakeWebSocket(self.OWNER_TOKEN, wrong_proof=True)
         await self.gateway(websocket)
