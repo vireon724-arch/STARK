@@ -21,6 +21,7 @@ enum LocalBrainError: LocalizedError {
     case tokenizationFailed
     case inferenceFailed
     case modelNotInstalled
+    case promptTooLong
 
     var errorDescription: String? {
         switch self {
@@ -31,6 +32,7 @@ enum LocalBrainError: LocalizedError {
         case .tokenizationFailed: return "STARK could not prepare the prompt for the local model."
         case .inferenceFailed: return "Local AI generation failed. Try a shorter message."
         case .modelNotInstalled: return "Download the local model once before starting offline Brain."
+        case .promptTooLong: return "This message and its context exceed the local model's context window. Clear the chat or send a shorter message."
         }
     }
 }
@@ -124,7 +126,7 @@ actor LocalLlamaEngine {
 
         var contextParameters = llama_context_default_params()
         contextParameters.n_ctx = LocalModelCatalog.contextLength
-        contextParameters.n_batch = 512
+        contextParameters.n_batch = LocalModelCatalog.contextLength
         let threads = Int32(max(1, min(4, ProcessInfo.processInfo.processorCount - 2)))
         contextParameters.n_threads = threads
         contextParameters.n_threads_batch = threads
@@ -208,6 +210,9 @@ actor LocalLlamaEngine {
         )
         guard tokenCount > 0, tokenCount <= Int32(capacity) else {
             throw LocalBrainError.tokenizationFailed
+        }
+        guard tokenCount <= Int32(LocalModelCatalog.contextLength) - LocalModelCatalog.maximumOutputTokens else {
+            throw LocalBrainError.promptTooLong
         }
 
         for index in 0..<Int(tokenCount) {
@@ -321,13 +326,24 @@ final class LocalBrainService: ObservableObject {
             status = "Offline Brain ready"
         }
 
-        let history = lines.suffix(8).compactMap { line -> String? in
+        let historyCandidates = lines.suffix(8).compactMap { line -> String? in
             switch line.kind {
             case .user: return "<|im_start|>user\n\(line.text)<|im_end|>"
             case .assistant: return "<|im_start|>assistant\n\(line.text)<|im_end|>"
             case .system: return nil
             }
-        }.joined(separator: "\n")
+        }
+        // Keep the newest turns first within a conservative byte budget. The
+        // engine also checks the actual token count before decoding.
+        var selectedHistory: [String] = []
+        var historyBytes = 0
+        for entry in historyCandidates.reversed() {
+            let entryBytes = entry.utf8.count + 1
+            guard historyBytes + entryBytes <= 4_096 else { break }
+            selectedHistory.insert(entry, at: 0)
+            historyBytes += entryBytes
+        }
+        let history = selectedHistory.joined(separator: "\n")
         let prompt = """
         <|im_start|>system
         You are STARK, a helpful offline-first assistant. Reply in the user's language, including Hindi or Hinglish when appropriate. Be accurate, practical, and concise. You cannot access the internet or control devices in local mode. Never claim to have performed actions outside this app. Do not provide instructions that enable real-world violence, self-harm, dangerous substances, or other unsafe activities; respond with brief, age-appropriate safety guidance instead.
