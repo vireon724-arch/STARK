@@ -3,6 +3,8 @@ import SwiftUI
 struct ContentView: View {
     @StateObject private var brain = LocalBrainService()
     @State private var draft = ""
+    @AppStorage("stark.hasSeenLocalOnboarding") private var hasSeenLocalOnboarding = false
+    @State private var showOnboarding = false
 
     var body: some View {
         NavigationStack {
@@ -25,7 +27,44 @@ struct ContentView: View {
                     }
                 }
             }
+            .sheet(isPresented: $showOnboarding) {
+                onboarding
+            }
+            .onAppear {
+                showOnboarding = !hasSeenLocalOnboarding
+            }
         }
+    }
+
+    private var onboarding: some View {
+        NavigationStack {
+            VStack(alignment: .leading, spacing: 18) {
+                Image(systemName: "brain.head.profile")
+                    .font(.system(size: 42))
+                    .foregroundStyle(.tint)
+                Text("Welcome to STARK")
+                    .font(.largeTitle.bold())
+                Text("Your local-first assistant")
+                    .font(.title3.weight(.semibold))
+                Text("STARK's Local Brain runs on this iPad after you download its model once. Chat prompts are processed locally; the app does not silently switch to a cloud model.")
+                Label("One-time model download: about 1.28 GB", systemImage: "arrow.down.circle")
+                Label("After setup, local chat works without internet", systemImage: "wifi.slash")
+                Label("Chat history is stored in this app's private local storage", systemImage: "lock.shield")
+                Text("Keep STARK open during the first download. Actual speed, memory use, heat, and battery impact still need to be checked on your iPad.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                Spacer()
+                Button("Continue") {
+                    hasSeenLocalOnboarding = true
+                    showOnboarding = false
+                }
+                .buttonStyle(.borderedProminent)
+                .frame(maxWidth: .infinity)
+            }
+            .padding(24)
+            .navigationBarTitleDisplayMode(.inline)
+        }
+        .presentationDetents([.large])
     }
 
     private var localBrainPanel: some View {
