@@ -25,6 +25,18 @@ struct BrainMobileAuthTests {
         } catch BrainMobileAuthError.invalidInput {
             // Expected.
         }
+
+        do {
+            _ = try BrainMobileAuth.makeProof(
+                credential: Data(repeating: 0x42, count: 48),
+                deviceID: "ipad-device-01",
+                sessionID: "session_123",
+                nonce: String(repeating: "a", count: 64)
+            )
+            fatalError("Oversized credential should be rejected.")
+        } catch BrainMobileAuthError.invalidInput {
+            // Expected.
+        }
         print("STARK mobile authentication proof tests passed.")
     }
 
