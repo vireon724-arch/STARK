@@ -1,0 +1,126 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:stark:freefall-session-create:v1",
+  "title": "Pinned Freefall v1 SessionCreate contract (STARK compatibility fixture)",
+  "description": "First event of every session. capture \"screen\" (the default) sends the full display; \"app\" (Private mode) only target_app's windows. Without capture, a client that names target_app is treated as \"app\" (older clients). confirmations false: the brain asks for confirmation only before quit and close shortcuts (deny rules still apply). app_notes false: the user's per-app notes are never sent to the model in this session. Guide explains and points, never acts.",
+  "x-events": [
+    "session.create"
+  ],
+  "x-direction": "client-to-brain",
+  "x-swift": "SessionCreate",
+  "type": "object",
+  "required": [
+    "mode",
+    "modes"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "client": {
+      "type": "string",
+      "maxLength": 128
+    },
+    "displays": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Display"
+      }
+    },
+    "modes": {
+      "type": "array",
+      "items": {
+        "enum": [
+          "dry-run",
+          "background",
+          "drive",
+          "guide"
+        ]
+      }
+    },
+    "mode": {
+      "enum": [
+        "dry-run",
+        "background",
+        "drive",
+        "guide"
+      ]
+    },
+    "input_backend": {
+      "type": "string",
+      "maxLength": 64
+    },
+    "target_app": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "maxLength": 256
+    },
+    "capabilities": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "drive_consent": {
+      "type": "boolean"
+    },
+    "capture": {
+      "enum": [
+        "screen",
+        "app"
+      ]
+    },
+    "confirmations": {
+      "type": "boolean"
+    },
+    "platform": {
+      "enum": [
+        "macos",
+        "windows",
+        "linux"
+      ],
+      "description": "The keyboard the planner writes for: ctrl shortcuts on windows and linux, cmd on macos. Absent: the brain assumes its own OS."
+    },
+    "app_notes": {
+      "type": "boolean"
+    },
+    "owner_nonce": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9]{32,128}$",
+      "description": "Fresh per session, from the app that started the brain only."
+    },
+    "owner_proof": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$",
+      "description": "hex HMAC-SHA256(owner token, \"freefall owner app\\n\" + owner_nonce). The token itself is never sent."
+    }
+  },
+  "examples": [
+    {
+      "client": "Freefall.app/0.3",
+      "displays": [
+        {
+          "id": 1,
+          "width_pt": 1512,
+          "height_pt": 982,
+          "scale": 2,
+          "origin": [
+            0,
+            0
+          ]
+        }
+      ],
+      "modes": [
+        "dry-run"
+      ],
+      "mode": "dry-run",
+      "input_backend": "dry-run",
+      "capabilities": [
+        "ax.query",
+        "ax.elements",
+        "live",
+        "voice.out"
+      ]
+    }
+  ]
+}
