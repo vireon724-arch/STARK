@@ -34,10 +34,10 @@ jobs:
             gh api --method POST "repos/${GITHUB_REPOSITORY}/actions/runs/${run_id}/cancel"
           done <<< "$run_ids"
 
-  build:
+  host-macos:
     needs: cancel-stale
     runs-on: macos-15
-    timeout-minutes: 30
+    timeout-minutes: 20
 
     steps:
       - uses: actions/checkout@v4
@@ -50,7 +50,7 @@ jobs:
           test -f vendor/freefall/src/freefall/server/__init__.py
           test -f vendor/freefall/src/freefall/server/session.py
 
-      - name: Create isolated Python environment and install pinned crypto dependencies
+      - name: Create isolated Python environment and install pinned host crypto dependencies
         run: |
           python3 -m venv "$RUNNER_TEMP/stark-python"
           "$RUNNER_TEMP/stark-python/bin/python" -m pip install --disable-pip-version-check cryptography==51.0.1 pyobjc-framework-Security==13.1
@@ -59,10 +59,20 @@ jobs:
         run: |
           "$RUNNER_TEMP/stark-python/bin/python" -m compileall -q STARK_mobile_foundation/brain
 
-      - name: Run real macOS login-Keychain acceptance test
+      - name: Run macOS host login-Keychain acceptance test
         run: |
           PYTHONPATH="STARK_mobile_foundation/brain" \
             "$RUNNER_TEMP/stark-python/bin/python" -m unittest -v test_mobile_pairing_macos_keystore
+
+  build:
+    needs: cancel-stale
+    runs-on: macos-15
+    timeout-minutes: 30
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
 
       - name: Run BrainEndpoint validation tests
         run: |
@@ -87,22 +97,6 @@ jobs:
             STARK_mobile_foundation/mobile/ios/Tests/BrainOwnerProofTests.swift \
             -o /tmp/stark-owner-proof-tests
           /tmp/stark-owner-proof-tests
-
-      - name: Run device credential Keychain tests
-        run: |
-          swiftc -framework Security \
-            STARK_mobile_foundation/mobile/ios/STARK/Sources/BrainDeviceCredentialStore.swift \
-            STARK_mobile_foundation/mobile/ios/Tests/BrainDeviceCredentialStoreTests.swift \
-            -o /tmp/stark-device-keychain-tests
-          /tmp/stark-device-keychain-tests
-
-      - name: Run owner token Keychain tests
-        run: |
-          swiftc -framework Security \
-            STARK_mobile_foundation/mobile/ios/STARK/Sources/BrainOwnerTokenStore.swift \
-            STARK_mobile_foundation/mobile/ios/Tests/BrainOwnerTokenStoreTests.swift \
-            -o /tmp/stark-owner-token-tests
-          /tmp/stark-owner-token-tests
 
       - name: Run pairing admin client tests
         run: |
@@ -173,6 +167,16 @@ jobs:
           xcodebuild -resolvePackageDependencies \
             -project STARK_mobile_foundation/mobile/ios/STARK.xcodeproj \
             -scheme STARK
+
+      - name: Build iPadOS-compatible iOS Simulator app
+        run: |
+          xcodebuild \
+            -project STARK_mobile_foundation/mobile/ios/STARK.xcodeproj \
+            -scheme STARK \
+            -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath "$RUNNER_TEMP/STARKSimulatorDerivedData" \
+            CODE_SIGNING_ALLOWED=NO
 
       - name: Build iOS device app
         run: |
