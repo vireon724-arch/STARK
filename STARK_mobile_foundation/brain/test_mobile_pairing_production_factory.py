@@ -1,0 +1,48 @@
+"""Integration tests for the production pairing authority factory."""
+import os
+import tempfile
+import unittest
+from unittest.mock import patch
+
+from persistent_mobile_pairing import PersistentMobilePairingAuthority
+
+
+class TestOnlyKeyStore:
+    def __init__(self):
+        self.active = "key-1"
+        self.keys = {"key-1": b"K" * 32}
+
+    def active_key_id(self):
+        return self.active
+
+    def get_key(self, key_id):
+        return self.keys.get(key_id)
+
+
+class ProductionPairingFactoryTests(unittest.TestCase):
+    def test_factory_encrypts_credentials_with_aead_and_reopens_them(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = os.path.join(directory, "pairing.sqlite3")
+            store = TestOnlyKeyStore()
+            with patch("mobile_pairing_keystore.PlatformPairingKeyStore", return_value=store):
+                authority = PersistentMobilePairingAuthority.from_platform_keystore(path)
+                ticket = authority.create_pairing_ticket()
+                authority.request_pairing(ticket, "STARK iPad", "ipad_factory_test")
+                request = authority.list_pending_pairings()[0]
+                authority.approve_pairing_request(request["request_id"], "ipad_factory_test")
+                device_id, credential = authority.take_approved_credential(ticket)
+                self.assertEqual(device_id, "ipad_factory_test")
+                self.assertEqual(len(credential), 32)
+                authority.close()
+
+                with open(path, "rb") as database:
+                    stored = database.read()
+                self.assertNotIn(credential, stored)
+
+                reopened = PersistentMobilePairingAuthority.from_platform_keystore(path)
+                self.assertTrue(reopened.is_device_active(device_id))
+                reopened.close()
+
+
+if __name__ == "__main__":
+    unittest.main()
