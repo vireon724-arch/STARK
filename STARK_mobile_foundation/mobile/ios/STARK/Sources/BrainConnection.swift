@@ -308,9 +308,7 @@ final class BrainConnection: ObservableObject {
                   let nonce = data["nonce"] as? String,
                   nonce.range(of: "^[A-Za-z0-9]{32,128}$", options: .regularExpression) != nil
             else {
-                disconnect(keepStatus: true)
-                status = "Rejected invalid mobile authentication challenge."
-                appendLine(.system, status)
+                failConnection("Rejected invalid mobile authentication challenge.", shouldReconnect: false)
                 return
             }
             do {
@@ -331,9 +329,7 @@ final class BrainConnection: ObservableObject {
                 try await sendEnvelope(type: "session.create", data: [:], using: task)
                 status = "Host approved proof; waiting for Brain session…"
             } catch {
-                disconnect(keepStatus: true)
-                status = error.localizedDescription
-                appendLine(.system, status)
+                failConnection(error.localizedDescription, shouldReconnect: false)
             }
             return
         }
@@ -343,9 +339,10 @@ final class BrainConnection: ObservableObject {
         if type != "session.created" {
             guard isConnected, let activeSessionID = sessionID else { return }
             if let envelopeSession, envelopeSession != activeSessionID {
-                disconnect(keepStatus: true)
-                status = "Disconnected: incoming event belongs to a different Brain session."
-                appendLine(.system, status)
+                failConnection(
+                    "Disconnected: incoming event belongs to a different Brain session.",
+                    shouldReconnect: false
+                )
                 return
             }
         }
@@ -353,9 +350,7 @@ final class BrainConnection: ObservableObject {
         switch type {
         case "session.created":
             guard !isConnected else {
-                disconnect(keepStatus: true)
-                status = "Rejected unexpected duplicate session.created event."
-                appendLine(.system, status)
+                failConnection("Rejected unexpected duplicate session.created event.", shouldReconnect: false)
                 return
             }
 
@@ -368,22 +363,23 @@ final class BrainConnection: ObservableObject {
                 brainName.lengthOfBytes(using: .utf8) <= Self.maximumIdentifierBytes,
                 envelopeSession == nil || envelopeSession == newSessionID
             else {
-                disconnect(keepStatus: true)
-                status = "Rejected invalid session.created: invalid or mismatched session and brain fields."
-                appendLine(.system, status)
+                failConnection(
+                    "Rejected invalid session.created: invalid or mismatched session and brain fields.",
+                    shouldReconnect: false
+                )
                 return
             }
 
             guard let activeAttemptID = connectionAttemptID,
                   lifecycle.establish(attemptID: activeAttemptID, sessionID: newSessionID) else {
-                disconnect(keepStatus: true)
-                status = "Rejected stale session.created event."
-                appendLine(.system, status)
+                failConnection("Rejected stale session.created event.", shouldReconnect: false)
                 return
             }
 
             sessionID = newSessionID
             isConnected = true
+            reconnectAttempts = 0
+            reconnectTask = nil
             handshakeTask?.cancel()
             handshakeTask = nil
             isConnecting = false
@@ -428,9 +424,7 @@ final class BrainConnection: ObservableObject {
                 } catch {
                     guard socket === task else { return }
                     let message = "Could not reject proposed commands: \(error.localizedDescription)"
-                    disconnect(keepStatus: true)
-                    status = message
-                    appendLine(.system, message)
+                    failConnection(message, shouldReconnect: task.closeCode != 1008)
                     return
                 }
             }
