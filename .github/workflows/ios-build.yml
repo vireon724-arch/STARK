@@ -69,8 +69,10 @@ jobs:
 
       - name: Run BrainConnection transport integration tests
         run: |
-          swiftc \
+          swiftc -framework CryptoKit -framework Security \
             STARK_mobile_foundation/mobile/ios/STARK/Sources/BrainEndpoint.swift \
+            STARK_mobile_foundation/mobile/ios/STARK/Sources/BrainMobileAuth.swift \
+            STARK_mobile_foundation/mobile/ios/STARK/Sources/BrainDeviceCredentialStore.swift \
             STARK_mobile_foundation/mobile/ios/STARK/Sources/BrainConnectionLifecycle.swift \
             STARK_mobile_foundation/mobile/ios/STARK/Sources/BrainSocket.swift \
             STARK_mobile_foundation/mobile/ios/STARK/Sources/BrainConnection.swift \
