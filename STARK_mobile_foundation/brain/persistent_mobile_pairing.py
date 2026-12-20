@@ -207,8 +207,14 @@ class PersistentMobilePairingAuthority:
                 self._db.rollback()
                 raise
 
-    def take_approved_credential(self, ticket: str) -> tuple[str, bytes]:
+    def take_approved_credential(
+        self, ticket: str, *, expected_device_id: str | None = None
+    ) -> tuple[str, bytes]:
         digest = self._ticket_hash(ticket)
+        if expected_device_id is not None and (
+            not isinstance(expected_device_id, str) or not _DEVICE_RE.fullmatch(expected_device_id)
+        ):
+            raise PersistentPairingError("invalid device identifier")
         with self._lock:
             try:
                 self._db.execute("BEGIN IMMEDIATE")
@@ -220,6 +226,8 @@ class PersistentMobilePairingAuthority:
                 if row is None:
                     raise PersistentPairingError("approved credential is unavailable")
                 device_id = row["device_id"]
+                if expected_device_id is not None and device_id != expected_device_id:
+                    raise PersistentPairingError("approved credential is unavailable")
                 device = self._db.execute(
                     "SELECT credential_ciphertext FROM mobile_devices WHERE device_id=? AND revoked=0",
                     (device_id,),
