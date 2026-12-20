@@ -82,6 +82,10 @@ def mobile_session_payload(client_data: dict[str, Any]) -> dict[str, Any]:
         }
     )
     data.pop("target_app", None)
+    # Mobile identity is never Freefall desktop-owner identity. Strip legacy
+    # owner-auth fields so they cannot leak into a gateway/session payload.
+    for key in ("owner_nonce", "owner_proof", "owner_token"):
+        data.pop(key, None)
     return data
 
 
