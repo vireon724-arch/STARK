@@ -160,6 +160,32 @@ actor LocalLlamaEngine {
         batch = loadedBatch
     }
 
+    /// Releases llama.cpp allocations so the app can return model memory to iPadOS.
+    /// The GGUF file remains installed and can be loaded again without downloading it.
+    func unload() {
+        if let batch {
+            llama_batch_ext_free(batch)
+            self.batch = nil
+        }
+        if let sampler {
+            llama_sampler_free(sampler)
+            self.sampler = nil
+        }
+        if let context {
+            llama_free(context)
+            self.context = nil
+        }
+        if let model {
+            llama_model_free(model)
+            self.model = nil
+        }
+        vocabulary = nil
+        if backendStarted {
+            llama_backend_free()
+            backendStarted = false
+        }
+    }
+
     func generate(prompt: String) throws -> String {
         guard let context, let vocabulary, let sampler, let batch else {
             throw LocalBrainError.modelNotInstalled
@@ -270,6 +296,16 @@ final class LocalBrainService: ObservableObject {
             status = error.localizedDescription
             append(.system, status)
         }
+    }
+
+    /// Unloads the in-memory model without deleting the verified on-device model file.
+    /// Calling prepareLocalBrain() later reloads it without another download.
+    func unloadLocalBrain() async {
+        guard isReady, !isGenerating, !isPreparing else { return }
+        await engine.unload()
+        isReady = false
+        status = "Local model unloaded · saved model remains on this iPad"
+        append(.system, "Local model unloaded from memory. Use Start offline Brain to reload it.")
     }
 
     func sendText(_ text: String) async {
