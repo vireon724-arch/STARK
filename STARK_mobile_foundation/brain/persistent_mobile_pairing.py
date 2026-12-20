@@ -183,14 +183,16 @@ class PersistentMobilePairingAuthority:
             if key_id == self._platform_key_store.active_key_id():
                 raise PersistentPairingError("cannot retire the active pairing key")
             rows = self._db.execute(
-                "SELECT credential_ciphertext FROM mobile_devices WHERE revoked=0"
+                "SELECT device_id,credential_ciphertext FROM mobile_devices WHERE revoked=0"
             ).fetchall()
             for row in rows:
-                stored_key_id = self._aead_provider.key_id_from_envelope(
-                    bytes(row["credential_ciphertext"])
-                )
+                envelope = bytes(row["credential_ciphertext"])
+                stored_key_id = self._aead_provider.key_id_from_envelope(envelope)
                 if stored_key_id == key_id:
                     raise PersistentPairingError("pairing key is still used by an active device")
+                plaintext = self._decrypt(envelope, self._aad(row["device_id"]))
+                if not isinstance(plaintext, bytes) or len(plaintext) != 32:
+                    raise PersistentPairingError("an active credential cannot be verified; key retirement refused")
             self._platform_key_store.retire(key_id)
 
     @staticmethod
