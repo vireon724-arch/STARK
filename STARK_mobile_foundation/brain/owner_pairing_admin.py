@@ -29,7 +29,7 @@ class OwnerPairingAdmin:
         owner_token: str,
         *,
         audit: Callable[[str, str, str], None] | None = None,
-        revoke_device: Callable[[str], None] | None = None,
+        revoke_device: Callable[[str], object] | None = None,
     ):
         if not isinstance(owner_token, str):
             raise ValueError("a host owner token is required")
