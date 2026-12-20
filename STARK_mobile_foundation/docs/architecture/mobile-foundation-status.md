@@ -23,8 +23,8 @@
 - Pinned Freefall v1 `SessionCreate` contract fixture (upstream commit `67d375713405aab12cea4bc5eadab121d822af71`) plus a standard-library contract test that checks the server-owned mobile payload against its allowed fields and safe values.
 
 ## Verification snapshot
-- GitHub Actions runs #52 and #53 completed successfully on 2026-12-20. Both included the Python mobile-auth tests, endpoint validation, owner-proof compatibility, Keychain, transport integration, lifecycle, localhost WebSocket smoke test, and iOS Simulator build.
-- The new pinned protocol contract test was added after run #53 and has not yet been executed by CI; trigger the workflow again before treating that test as verified.
+- GitHub Actions runs #52, #53, and #54 completed successfully on 2026-12-20. Run #54 included the new pinned Freefall v1 contract test and passed the Python suite, endpoint validation, owner-proof compatibility, Keychain, transport integration, lifecycle, localhost WebSocket smoke test, and iOS Simulator build.
+- A follow-up assertion that checks the pinned schema's internal display references was committed after run #54; it still needs a fresh CI run.
 
 ## Not implemented yet
 - Per-device mobile identity and host-approved pairing.
