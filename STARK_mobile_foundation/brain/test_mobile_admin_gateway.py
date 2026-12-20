@@ -21,6 +21,7 @@ class TestOnlyKeyStore:
 class FakeWebSocket:
     def __init__(self, owner_token, *, wrong_proof=False):
         self.request = type("Request", (), {"path": "/v1/mobile-admin"})()
+        self.remote_address = ("127.0.0.1", 23456)
         self.owner_token = owner_token
         self.wrong_proof = wrong_proof
         self.sent = []
