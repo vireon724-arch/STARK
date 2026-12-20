@@ -24,17 +24,20 @@
 
 ## Verification snapshot
 - GitHub Actions runs #52, #53, and #54 completed successfully on 2026-12-20. Run #54 included the new pinned Freefall v1 contract test and passed the Python suite, endpoint validation, owner-proof compatibility, Keychain, transport integration, lifecycle, localhost WebSocket smoke test, and iOS Simulator build.
-- A follow-up assertion that checks the pinned schema's internal display references was committed after run #54; it still needs a fresh CI run.
+- Follow-up schema-reference checks were committed in `a92350f2f1a2fec537006b63fa738df36e8a1559`. GitHub Actions run #56 completed successfully on 2026-12-20; the full Python test suite, Swift transport/endpoint/owner-proof/Keychain/lifecycle tests, localhost WebSocket smoke test, and iOS Simulator build all passed. [Run #56](https://github.com/vireon724-arch/STARK/actions/runs/50631693765).
 
 ## Not implemented yet
 - Per-device mobile identity and host-approved pairing.
 - Secure WSS gateway and device credential issuance/provisioning/rotation/revocation.
-- Wiring the mobile proof and policy helpers into the Brain WebSocket handler (not yet integrated; desktop owner-only behavior must remain unchanged).
+- Wiring the mobile proof and policy helpers into a separate authenticated Brain gateway/session adapter (not yet integrated; desktop owner-only behavior must remain unchanged).
 - LAN discovery and remote/local failover.
 - iOS audio capture/playback.
 - iOS screen capture.
 - Android client.
 - App Store / Play Store release assets and compliance review.
+
+## Verified upstream integration constraint
+The pinned upstream Freefall server was inspected at commit `67d375713405aab12cea4bc5eadab121d822af71`. When `FREEFALL_OWNER_TOKEN` is configured, `Hub.owner_only` rejects any first `session.create` message that does not prove the desktop owner token, before `Session.create` runs. A mobile proof cannot simply be passed to the existing Hub, and must never be translated into an owner proof. The next host-side milestone is therefore a separate authenticated mobile gateway/adapter that creates a non-owner, mobile-restricted session while leaving the desktop Hub and local owner control channel unchanged. If this cannot be enforced end-to-end, mobile pairing must fail closed. The upstream `Session.create` accepts the pinned safe payload shape; `capture=app` without `target_app` captures nothing.
 
 ## Security boundary
 The owner proof primitive is not a complete pairing system. The new mobile HMAC/policy helpers are standalone and are not yet called by the Brain server. They do not implement pairing tickets, host approval, persistent device registry, challenge expiry/replay storage, revocation, or active-session teardown. STARK does not store or transmit an owner token, and remote WSS remains blocked. Do not expose the existing Brain WebSocket directly to the public internet. See docs/architecture/secure-mobile-pairing.md for the proposed trust flow and mandatory controls.
