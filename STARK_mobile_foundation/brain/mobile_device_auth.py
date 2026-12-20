@@ -67,26 +67,18 @@ def mobile_session_payload(client_data: dict[str, Any]) -> dict[str, Any]:
     """
     if not isinstance(client_data, dict):
         raise TypeError("client session data must be a dictionary")
-    data = dict(client_data)
-    data.update(
-        {
-            "mode": "dry-run",
-            "modes": ["dry-run"],
-            "drive_consent": False,
-            "confirmations": True,
-            # Freefall interprets app capture without a target_app as capture
-            # nothing. This avoids inheriting its default full-screen capture.
-            "capture": "app",
-            "capabilities": [],
-            "app_notes": False,
-        }
-    )
-    data.pop("target_app", None)
-    # Mobile identity is never Freefall desktop-owner identity. Strip legacy
-    # owner-auth fields so they cannot leak into a gateway/session payload.
-    for key in ("owner_nonce", "owner_proof", "owner_token"):
-        data.pop(key, None)
-    return data
+    # Do not forward arbitrary client fields into Freefall Session.create.
+    # Build the complete least-privilege payload from a server-owned allowlist.
+    # In Freefall, capture="app" with no target_app means capture nothing.
+    return {
+        "mode": "dry-run",
+        "modes": ["dry-run"],
+        "drive_consent": False,
+        "confirmations": True,
+        "capture": "app",
+        "capabilities": [],
+        "app_notes": False,
+    }
 
 
 def _validate_inputs(
