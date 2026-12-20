@@ -26,6 +26,17 @@ jobs:
             -o /tmp/stark-endpoint-tests
           /tmp/stark-endpoint-tests
 
+      - name: Run localhost WebSocket transport smoke test
+        run: |
+          python3 STARK_mobile_foundation/mobile/ios/Tests/brain_ws_smoke_server.py > /tmp/stark-ws-server.log 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+          sleep 1
+          swiftc STARK_mobile_foundation/mobile/ios/Tests/BrainWebSocketSmokeTest.swift -o /tmp/stark-ws-smoke-test
+          /tmp/stark-ws-smoke-test
+          wait "$server_pid"
+          cat /tmp/stark-ws-server.log
+
       - name: Build iOS Simulator app
         run: |
           xcodebuild \
