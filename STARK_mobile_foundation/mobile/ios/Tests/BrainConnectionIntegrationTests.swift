@@ -4,6 +4,7 @@ import Foundation
 final class FakeBrainSocket: BrainSocket {
     private(set) var sentMessages: [String] = []
     private(set) var wasCancelled = false
+    var closeCode: Int?
     private var queued: [BrainSocketMessage] = []
     private var waiter: CheckedContinuation<BrainSocketMessage, Error>?
 
@@ -53,6 +54,7 @@ struct BrainConnectionIntegrationTests {
         await testUnpairedDeviceFailsClosed()
         await testReconnectUsesFreshTransport()
         await testAutomaticReconnectAfterTransientDrop()
+        await testPolicyCloseStopsAutomaticReconnect()
         print("STARK BrainConnection integration tests passed.")
     }
 
@@ -201,6 +203,36 @@ struct BrainConnectionIntegrationTests {
         expect(!second.wasCancelled, "Recovered transport should remain active.")
         connection.disconnect()
         expect(second.wasCancelled, "Manual disconnect should cancel recovered transport.")
+    }
+
+    private static func testPolicyCloseStopsAutomaticReconnect() async {
+        let first = FakeBrainSocket()
+        var count = 0
+        let connection = BrainConnection(
+            handshakeTimeoutNanoseconds: 2_000_000_000,
+            reconnectBaseNanoseconds: 10_000_000,
+            maximumReconnectAttempts: 3,
+            deviceID: "ipad-device-revoked",
+            credentialProvider: { _ in Data((0..<32).map(UInt8.init)) },
+            socketFactory: { _ in
+                count += 1
+                return first
+            }
+        )
+        await connection.connect(to: "ws://localhost:8765/v1/mobile-session")
+        await waitUntil("Policy-close test transport did not start") { !first.sentMessages.isEmpty }
+        let session = (decode(first.sentMessages[0])["data"] as? [String: Any])?["session_id"] as? String ?? ""
+        first.push(#"{"type":"auth.challenge","data":{"session_id":"\#(session)","nonce":"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"}}"#)
+        await waitUntil("Policy-close test proof was not sent") { first.sentMessages.count >= 3 }
+        first.push(#"{"type":"session.created","id":"policy-event","ts":1,"session":"\#(session)","data":{"session":"\#(session)","brain":"fake-brain"}}"#)
+        await waitUntil("Policy-close test did not connect") { connection.isConnected }
+
+        first.closeCode = 1008
+        first.failReceive(URLError(.networkConnectionLost))
+        await waitUntil("Policy close was not handled") { connection.status.contains("Connection ended") }
+        try? await Task.sleep(nanoseconds: 80_000_000)
+        expect(count == 1, "Policy close (revoked/denied) must not trigger automatic reconnect.")
+        connection.disconnect()
     }
 
     private static func decode(_ text: String) -> [String: Any] {
