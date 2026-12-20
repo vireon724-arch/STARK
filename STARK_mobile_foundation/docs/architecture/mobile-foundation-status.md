@@ -55,3 +55,16 @@ The reviewed integration seam is a distinct host-side mobile route/handler. It m
 Implementation is intentionally not wired yet: this repository has a `freefall-main.zip` archive, but no extracted/importable pinned Freefall package in the CI runtime. The next code step is to vendor/package upstream commit `67d375713405aab12cea4bc5eadab121d822af71` reproducibly, then implement the handler against the real `Hub` and `Session` classes with end-to-end tests. A placeholder adapter without those real runtime tests would falsely imply integration.
 
 Detailed seam, lifecycle requirements, and test gates: [mobile-gateway-integration.md](mobile-gateway-integration.md). Remote WSS/LAN remains disabled. No physical iPad test is needed for this host-side design milestone.
+
+
+## Mobile gateway adapter implementation (2026-12-20)
+
+- Pinned the exact upstream Freefall commit `67d375713405aab12cea4bc5eadab121d822af71` as `vendor/freefall` Git submodule; CI checks out and verifies it.
+- Added `brain/mobile_gateway.py`: separate `/v1/mobile-session` authentication handler and route dispatcher preserving the desktop `/v1/session` handler. The mobile route fails closed when no gateway is configured.
+- The handler authenticates a paired device before creating a real upstream `Session`, forces non-owner state (`owner=False`, `owner_proof=None`), applies the server-owned dry-run policy, tracks sessions outside `Hub.sessions`, accepts only bounded text input, rejects binary/screen/audio/arbitrary/computer-command events, and supports active-session closure on device revocation.
+- Added tests for gateway authorization, non-owner role, session separation, text-only event allowlist, revocation, desktop route preservation, and pinned upstream source assumptions.
+- GitHub Actions run #70 reached and passed the Python suite, endpoint/proof/Keychain/transport/lifecycle tests, localhost WebSocket smoke test, and was building the iOS Simulator app at the last check. Final run result is tracked separately; do not call this build passed until GitHub reports completion.
+
+### Remaining production gates
+
+The adapter is not a live deployed service. The in-memory pairing authority is prototype-only; there is no persistent transactional device registry, pairing/provisioning UI, mobile iOS auth-handshake implementation, credential rotation, rate limiting, TLS/WSS deployment, strict host/origin allow-list, or production audit-log pipeline. The route dispatcher has not been wired into a deployed Freefall host process. Keep remote WSS/LAN and computer control disabled. Physical iPad testing is not needed until the client handshake and host route are integrated end-to-end.
