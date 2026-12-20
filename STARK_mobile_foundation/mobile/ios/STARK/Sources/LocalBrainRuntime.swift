@@ -1,0 +1,322 @@
+import Foundation
+import Combine
+import CryptoKit
+import LlamaSwift
+
+enum LocalModelCatalog {
+    static let name = "Qwen3 1.7B · Q4_K_M"
+    static let fileName = "Qwen3-1.7B-Q4_K_M.gguf"
+    static let downloadURL = URL(string: "https://huggingface.co/ggml-org/Qwen3-1.7B-GGUF/resolve/main/Qwen3-1.7B-Q4_K_M.gguf")!
+    static let sha256 = "d2387ca2dbfee2ffabce7120d3770dadca0b293052bc2f0e138fdc940d9bc7b5"
+    static let approximateSize = "1.28 GB"
+    static let contextLength: UInt32 = 2048
+    static let maximumOutputTokens: Int32 = 192
+}
+
+enum LocalBrainError: LocalizedError {
+    case invalidDownload
+    case checksumMismatch
+    case modelLoadFailed
+    case contextCreateFailed
+    case tokenizationFailed
+    case inferenceFailed
+    case modelNotInstalled
+
+    var errorDescription: String? {
+        switch self {
+        case .invalidDownload: return "Model download did not return a valid file."
+        case .checksumMismatch: return "The downloaded model failed its SHA-256 integrity check."
+        case .modelLoadFailed: return "The local AI model could not be loaded on this iPad."
+        case .contextCreateFailed: return "STARK could not allocate enough memory for the local AI context."
+        case .tokenizationFailed: return "STARK could not prepare the prompt for the local model."
+        case .inferenceFailed: return "Local AI generation failed. Try a shorter message."
+        case .modelNotInstalled: return "Download the local model once before starting offline Brain."
+        }
+    }
+}
+
+enum LocalModelStore {
+    static func modelURL() throws -> URL {
+        let root = try FileManager.default.url(
+            for: .applicationSupportDirectory,
+            in: .userDomainMask,
+            appropriateFor: nil,
+            create: true
+        )
+        let directory = root.appendingPathComponent("STARK/Models", isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        var values = URLResourceValues()
+        values.isExcludedFromBackup = true
+        var mutableDirectory = directory
+        try? mutableDirectory.setResourceValues(values)
+        return directory.appendingPathComponent(LocalModelCatalog.fileName)
+    }
+
+    static func installIfNeeded() async throws -> URL {
+        let destination = try modelURL()
+        if FileManager.default.fileExists(atPath: destination.path) {
+            let digest = try await Task.detached(priority: .utility) {
+                try sha256(of: destination)
+            }.value
+            if digest == LocalModelCatalog.sha256 { return destination }
+            try FileManager.default.removeItem(at: destination)
+        }
+
+        let (temporaryURL, response) = try await URLSession.shared.download(from: LocalModelCatalog.downloadURL)
+        guard (response as? HTTPURLResponse)?.statusCode == 200 else {
+            try? FileManager.default.removeItem(at: temporaryURL)
+            throw LocalBrainError.invalidDownload
+        }
+
+        let digest = try await Task.detached(priority: .utility) {
+            try sha256(of: temporaryURL)
+        }.value
+        guard digest == LocalModelCatalog.sha256 else {
+            try? FileManager.default.removeItem(at: temporaryURL)
+            throw LocalBrainError.checksumMismatch
+        }
+
+        if FileManager.default.fileExists(atPath: destination.path) {
+            try FileManager.default.removeItem(at: destination)
+        }
+        try FileManager.default.moveItem(at: temporaryURL, to: destination)
+        return destination
+    }
+
+    static func isInstalled() -> Bool {
+        guard let url = try? modelURL(),
+              let values = try? url.resourceValues(forKeys: [.fileSizeKey]),
+              let size = values.fileSize else { return false }
+        return size > 1_000_000_000
+    }
+
+    private static func sha256(of url: URL) throws -> String {
+        let handle = try FileHandle(forReadingFrom: url)
+        defer { try? handle.close() }
+        var hasher = SHA256()
+        while true {
+            let chunk = try handle.read(upToCount: 8 * 1024 * 1024) ?? Data()
+            if chunk.isEmpty { break }
+            hasher.update(data: chunk)
+        }
+        return hasher.finalize().map { String(format: "%02x", $0) }.joined()
+    }
+}
+
+actor LocalLlamaEngine {
+    private var model: OpaquePointer?
+    private var context: OpaquePointer?
+    private var vocabulary: OpaquePointer?
+    private var sampler: UnsafeMutablePointer<llama_sampler>?
+    private var batch: OpaquePointer?
+    private var backendStarted = false
+
+    func load(path: String) throws {
+        guard model == nil else { return }
+        llama_backend_init()
+        backendStarted = true
+
+        var modelParameters = llama_model_default_params()
+        modelParameters.n_gpu_layers = 99
+        guard let loadedModel = llama_model_load_from_file(path, modelParameters) else {
+            throw LocalBrainError.modelLoadFailed
+        }
+
+        var contextParameters = llama_context_default_params()
+        contextParameters.n_ctx = LocalModelCatalog.contextLength
+        contextParameters.n_batch = 512
+        let threads = Int32(max(1, min(4, ProcessInfo.processInfo.processorCount - 2)))
+        contextParameters.n_threads = threads
+        contextParameters.n_threads_batch = threads
+
+        guard let loadedContext = llama_init_from_model(loadedModel, contextParameters) else {
+            llama_model_free(loadedModel)
+            throw LocalBrainError.contextCreateFailed
+        }
+        guard let loadedVocabulary = llama_model_get_vocab(loadedModel) else {
+            llama_free(loadedContext)
+            llama_model_free(loadedModel)
+            throw LocalBrainError.modelLoadFailed
+        }
+        let samplerParameters = llama_sampler_chain_default_params()
+        guard let loadedSampler = llama_sampler_chain_init(samplerParameters) else {
+            llama_free(loadedContext)
+            llama_model_free(loadedModel)
+            throw LocalBrainError.inferenceFailed
+        }
+        llama_sampler_chain_add(loadedSampler, llama_sampler_init_temp(0.7))
+        llama_sampler_chain_add(loadedSampler, llama_sampler_init_dist(1234))
+        guard let loadedBatch = llama_batch_ext_init(loadedContext) else {
+            llama_sampler_free(loadedSampler)
+            llama_free(loadedContext)
+            llama_model_free(loadedModel)
+            throw LocalBrainError.inferenceFailed
+        }
+
+        model = loadedModel
+        context = loadedContext
+        vocabulary = loadedVocabulary
+        sampler = loadedSampler
+        batch = loadedBatch
+    }
+
+    func generate(prompt: String) throws -> String {
+        guard let context, let vocabulary, let sampler, let batch else {
+            throw LocalBrainError.modelNotInstalled
+        }
+        llama_memory_clear(llama_get_memory(context), true)
+        llama_batch_ext_clear(batch)
+
+        let bytes = prompt.utf8.count
+        let capacity = bytes + 8
+        let tokens = UnsafeMutablePointer<llama_token>.allocate(capacity: capacity)
+        defer { tokens.deallocate() }
+        let tokenCount = llama_tokenize(
+            vocabulary,
+            prompt,
+            Int32(bytes),
+            tokens,
+            Int32(capacity),
+            true,
+            true
+        )
+        guard tokenCount > 0, tokenCount <= Int32(capacity) else {
+            throw LocalBrainError.tokenizationFailed
+        }
+
+        for index in 0..<Int(tokenCount) {
+            let batchIndex = llama_batch_ext_add_token(batch, tokens[index], 0)
+            guard batchIndex >= 0 else { throw LocalBrainError.inferenceFailed }
+            var position = Int32(index)
+            llama_batch_ext_set_pos(batch, batchIndex, &position)
+            llama_batch_ext_set_output_logits(batch, batchIndex, index == Int(tokenCount) - 1)
+        }
+        guard llama_process(context, LLAMA_PROCESS_TYPE_DECODE, batch) == 0 else {
+            throw LocalBrainError.inferenceFailed
+        }
+
+        var result = ""
+        for generatedIndex in 0..<LocalModelCatalog.maximumOutputTokens {
+            let next = llama_sampler_sample(sampler, context, -1)
+            if llama_vocab_is_eog(vocabulary, next) { break }
+            result += tokenPiece(next, vocabulary: vocabulary)
+
+            llama_batch_ext_clear(batch)
+            let batchIndex = llama_batch_ext_add_token(batch, next, 0)
+            guard batchIndex >= 0 else { throw LocalBrainError.inferenceFailed }
+            var position = tokenCount + generatedIndex
+            llama_batch_ext_set_pos(batch, batchIndex, &position)
+            llama_batch_ext_set_output_logits(batch, batchIndex, true)
+            guard llama_process(context, LLAMA_PROCESS_TYPE_DECODE, batch) == 0 else {
+                throw LocalBrainError.inferenceFailed
+            }
+        }
+        return result.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private func tokenPiece(_ token: llama_token, vocabulary: OpaquePointer) -> String {
+        let initialCapacity = 64
+        let buffer = UnsafeMutablePointer<Int8>.allocate(capacity: initialCapacity)
+        defer { buffer.deallocate() }
+        let count = llama_token_to_piece(vocabulary, token, buffer, Int32(initialCapacity), 0, false)
+        if count >= 0 {
+            let bytes = UnsafeBufferPointer(start: buffer, count: Int(count))
+            return String(decoding: bytes.map { UInt8(bitPattern: $0) }, as: UTF8.self)
+        }
+
+        let required = Int(-count)
+        let expanded = UnsafeMutablePointer<Int8>.allocate(capacity: required)
+        defer { expanded.deallocate() }
+        let expandedCount = llama_token_to_piece(vocabulary, token, expanded, Int32(required), 0, false)
+        guard expandedCount > 0 else { return "" }
+        let bytes = UnsafeBufferPointer(start: expanded, count: Int(expandedCount))
+        return String(decoding: bytes.map { UInt8(bitPattern: $0) }, as: UTF8.self)
+    }
+
+    deinit {
+        if let batch { llama_batch_ext_free(batch) }
+        if let sampler { llama_sampler_free(sampler) }
+        if let context { llama_free(context) }
+        if let model { llama_model_free(model) }
+        if backendStarted { llama_backend_free() }
+    }
+}
+
+@MainActor
+final class LocalBrainService: ObservableObject {
+    @Published private(set) var lines: [ChatLine] = [
+        ChatLine(kind: .system, text: "STARK Local Brain · conversations stay on this iPad.")
+    ]
+    @Published private(set) var isModelInstalled = LocalModelStore.isInstalled()
+    @Published private(set) var isPreparing = false
+    @Published private(set) var isReady = false
+    @Published private(set) var isGenerating = false
+    @Published private(set) var status = "Local model not installed"
+
+    private let engine = LocalLlamaEngine()
+
+    func prepareLocalBrain() async {
+        guard !isPreparing, !isReady else { return }
+        isPreparing = true
+        defer { isPreparing = false }
+        do {
+            status = isModelInstalled ? "Verifying local model…" : "Downloading \(LocalModelCatalog.name)…"
+            let url = try await LocalModelStore.installIfNeeded()
+            isModelInstalled = true
+            status = "Loading model into iPad memory…"
+            try await engine.load(path: url.path)
+            isReady = true
+            status = "Offline Brain ready · no internet required"
+            append(.system, "Local model ready. Internet can now be turned off; prompts are processed on this iPad.")
+        } catch {
+            status = error.localizedDescription
+            append(.system, status)
+        }
+    }
+
+    func sendText(_ text: String) async {
+        let clean = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard isReady, !isGenerating, !clean.isEmpty,
+              clean.lengthOfBytes(using: .utf8) <= 4_000 else { return }
+
+        append(.user, clean)
+        isGenerating = true
+        status = "Thinking locally…"
+        defer {
+            isGenerating = false
+            status = "Offline Brain ready"
+        }
+
+        let history = lines.suffix(8).compactMap { line -> String? in
+            switch line.kind {
+            case .user: return "<|im_start|>user\n\(line.text)<|im_end|>"
+            case .assistant: return "<|im_start|>assistant\n\(line.text)<|im_end|>"
+            case .system: return nil
+            }
+        }.joined(separator: "\n")
+        let prompt = """
+        <|im_start|>system
+        You are STARK, a helpful offline-first assistant. Reply in the user's language, including Hindi or Hinglish when appropriate. Be accurate, practical, and concise. You cannot access the internet or control devices in local mode. Never claim to have performed actions outside this app.
+        <|im_end|>
+        \(history)
+        <|im_start|>assistant
+        /no_think
+        """
+        do {
+            let answer = try await engine.generate(prompt: prompt)
+            append(.assistant, answer.isEmpty ? "I couldn't generate a response. Please try again." : answer)
+        } catch {
+            status = error.localizedDescription
+            append(.system, status)
+        }
+    }
+
+    func clearConversation() {
+        lines = [ChatLine(kind: .system, text: "Conversation cleared. STARK Local Brain remains on this iPad.")]
+    }
+
+    private func append(_ kind: ChatLine.Kind, _ text: String) {
+        lines.append(ChatLine(kind: kind, text: text))
+        if lines.count > 120 { lines.removeFirst(lines.count - 120) }
+    }
+}

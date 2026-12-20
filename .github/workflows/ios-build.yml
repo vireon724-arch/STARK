@@ -99,13 +99,19 @@ jobs:
           wait "$server_pid"
           cat /tmp/stark-ws-server.log
 
-      - name: Build iOS Simulator app
+      - name: Resolve iOS device packages
+        run: |
+          xcodebuild -resolvePackageDependencies \
+            -project STARK_mobile_foundation/mobile/ios/STARK.xcodeproj \
+            -scheme STARK
+
+      - name: Build iOS device app
         run: |
           xcodebuild \
             -project STARK_mobile_foundation/mobile/ios/STARK.xcodeproj \
             -scheme STARK \
-            -sdk iphonesimulator \
-            -destination 'generic/platform=iOS Simulator' \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
             CODE_SIGNING_ALLOWED=NO
 
 # Persistent pairing registry CI verification checkpoint.

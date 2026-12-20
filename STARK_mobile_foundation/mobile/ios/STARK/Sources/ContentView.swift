@@ -1,14 +1,13 @@
 import SwiftUI
 
 struct ContentView: View {
-    @StateObject private var brain = BrainConnection()
-    @State private var endpoint = "ws://127.0.0.1:8765/v1/mobile-session"
+    @StateObject private var brain = LocalBrainService()
     @State private var draft = ""
 
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
-                connectionPanel
+                localBrainPanel
                 Divider()
                 conversation
                 Divider()
@@ -17,41 +16,48 @@ struct ContentView: View {
             .navigationTitle("STARK")
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button("Disconnect") { brain.disconnect() }
-                        .disabled(!brain.isConnected)
+                    Button("Clear") { brain.clearConversation() }
                 }
             }
         }
     }
 
-    private var connectionPanel: some View {
+    private var localBrainPanel: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
                 Circle()
-                    .fill(brain.isConnected ? .green : .secondary)
+                    .fill(brain.isReady ? .green : .secondary)
                     .frame(width: 9, height: 9)
-                Text(brain.status).font(.footnote).foregroundStyle(.secondary)
+                Text(brain.status)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
                 Spacer()
-                Text("DRY-RUN")
+                Text("ON-DEVICE")
                     .font(.caption.bold())
                     .padding(.horizontal, 9)
                     .padding(.vertical, 5)
-                    .background(.orange.opacity(0.14), in: Capsule())
+                    .background(.green.opacity(0.12), in: Capsule())
             }
-            TextField("Brain WebSocket URL", text: $endpoint)
-                .textInputAutocapitalization(.never)
-                .autocorrectionDisabled()
-                .keyboardType(.URL)
-                .textFieldStyle(.roundedBorder)
-            Button {
-                Task { await brain.connect(to: endpoint) }
-            } label: {
-                Label(brain.isConnecting ? "Connecting…" : "Connect to paired local Brain", systemImage: "bolt.horizontal.circle")
+
+            if !brain.isReady {
+                Button {
+                    Task { await brain.prepareLocalBrain() }
+                } label: {
+                    Label(
+                        brain.isPreparing ? "Preparing local Brain…" :
+                            (brain.isModelInstalled ? "Start offline Brain" : "Download & start offline Brain"),
+                        systemImage: "cpu"
+                    )
                     .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent)
+                .disabled(brain.isPreparing)
             }
-            .buttonStyle(.borderedProminent)
-            .disabled(brain.isConnected || brain.isConnecting)
-            Text("This iPad must be paired by the host first. Remote WSS/LAN remains disabled.")
+
+            Text("Model: Qwen3 1.7B · Q4_K_M · approx. 1.28 GB")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            Text("Internet is needed only for the first model download. After setup, chat runs locally on this iPad. Keep STARK open while downloading.")
                 .font(.caption2)
                 .foregroundStyle(.secondary)
         }
@@ -73,6 +79,16 @@ struct ContentView: View {
                         }
                         .id(line.id)
                     }
+                    if brain.isGenerating {
+                        HStack {
+                            ProgressView()
+                            Text("STARK is thinking locally…")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                            Spacer()
+                        }
+                        .padding(.horizontal)
+                    }
                 }
                 .padding()
             }
@@ -84,10 +100,10 @@ struct ContentView: View {
 
     private var composer: some View {
         HStack(alignment: .bottom, spacing: 10) {
-            TextField("Message the Brain…", text: $draft, axis: .vertical)
+            TextField("Message STARK…", text: $draft, axis: .vertical)
                 .lineLimit(1...4)
                 .textFieldStyle(.roundedBorder)
-                .disabled(!brain.isConnected)
+                .disabled(!brain.isReady || brain.isGenerating)
             Button {
                 let text = draft
                 draft = ""
@@ -95,7 +111,7 @@ struct ContentView: View {
             } label: {
                 Image(systemName: "arrow.up.circle.fill").font(.title)
             }
-            .disabled(!brain.isConnected || draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            .disabled(!brain.isReady || brain.isGenerating || draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
         }
         .padding()
     }
