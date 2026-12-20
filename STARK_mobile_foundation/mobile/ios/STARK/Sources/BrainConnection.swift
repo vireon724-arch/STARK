@@ -70,7 +70,9 @@ final class BrainConnection: ObservableObject {
                 using: task
             )
 
-            guard connectionAttemptID == attemptID, socket === task else { return }
+            // The receive loop may process a very fast session.created before send returns.
+            // In that case, do not overwrite the connected state or start a stale timeout.
+            guard connectionAttemptID == attemptID, socket === task, !isConnected else { return }
             status = "Waiting for Brain handshake…"
             handshakeTask = Task { [weak self, weak task] in
                 do {
