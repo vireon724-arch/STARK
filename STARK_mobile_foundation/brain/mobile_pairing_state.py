@@ -123,6 +123,48 @@ class InMemoryMobilePairingAuthority:
             record.state = "consumed"
             return record.device_id, device.credential
 
+    def list_pending_pairings(self) -> list[dict[str, str]]:
+        """Return safe host-UI summaries; never expose pairing tickets or credentials."""
+        with self._lock:
+            now = self._clock()
+            pending = []
+            for request_id, record in self._tickets.items():
+                if record.state == "pending" and now < record.expires_at:
+                    pending.append({
+                        "request_id": request_id,
+                        "device_name": record.device_name or "Unknown device",
+                    })
+            return pending
+
+    def approve_pairing_request(self, request_id: str, device_id: str) -> None:
+        """Host-side approval by opaque request ID; credential remains one-time retrievable."""
+        if not isinstance(request_id, str) or not re.fullmatch(r"[0-9a-f]{64}", request_id):
+            raise PairingStateError("invalid pairing request")
+        if not isinstance(device_id, str) or not _DEVICE_RE.fullmatch(device_id):
+            raise PairingStateError("invalid device identifier")
+        with self._lock:
+            record = self._tickets.get(request_id)
+            if record is None or self._clock() >= record.expires_at or record.state != "pending":
+                raise PairingStateError("pairing request is not pending or has expired")
+            if device_id in self._devices:
+                raise PairingStateError("device identifier already exists")
+            credential = self._random_bytes(32)
+            if not isinstance(credential, bytes) or len(credential) != 32:
+                raise PairingStateError("secure credential generation failed")
+            self._devices[device_id] = _Device(credential=credential)
+            record.device_id = device_id
+            record.state = "approved"
+
+    def reject_pairing_request(self, request_id: str) -> None:
+        """Explicitly reject a pending request; no credential is created."""
+        if not isinstance(request_id, str) or not re.fullmatch(r"[0-9a-f]{64}", request_id):
+            raise PairingStateError("invalid pairing request")
+        with self._lock:
+            record = self._tickets.get(request_id)
+            if record is None or self._clock() >= record.expires_at or record.state != "pending":
+                raise PairingStateError("pairing request is not pending or has expired")
+            record.state = "rejected"
+
     def issue_challenge(self, device_id: str, session_id: str) -> str:
         if not isinstance(device_id, str) or not _DEVICE_RE.fullmatch(device_id):
             raise PairingStateError("invalid device identifier")
