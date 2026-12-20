@@ -289,8 +289,9 @@ struct PairingAdminView: View {
                 )
                 pairingTicket = ""
                 newTicket = nil
-                if hasStoredOwnerToken {
-                    activeDevices = try await client.listDevices(endpoint: endpoint)
+                if hasStoredOwnerToken,
+                   let refreshedDevices = try? await client.listDevices(endpoint: endpoint) {
+                    activeDevices = refreshedDevices
                 }
                 status = "Credential stored in this iPad's Keychain. The device is paired."
             } catch PairingEnrollmentError.credentialStorageFailed {
