@@ -1,15 +1,15 @@
 name: STARK Windows pairing keystore acceptance
 
 on:
-  push:
-    paths:
-      - "STARK_mobile_foundation/brain/**"
-      - ".github/workflows/stark-host-windows.yml"
   pull_request:
     paths:
       - "STARK_mobile_foundation/brain/**"
       - ".github/workflows/stark-host-windows.yml"
   workflow_dispatch:
+
+concurrency:
+  group: stark-windows-pr-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 
 jobs:
   windows-credential-manager:
