@@ -28,6 +28,7 @@ class OwnerPairingAdmin:
         owner_token: str,
         *,
         audit: Callable[[str, str, str], None] | None = None,
+        revoke_device: Callable[[str], None] | None = None,
     ):
         if not isinstance(owner_token, str):
             raise ValueError("a host owner token is required")
@@ -39,6 +40,7 @@ class OwnerPairingAdmin:
         self._authority = authority
         self._token = token
         self._audit = audit
+        self._revoke_device = revoke_device or authority.revoke_device
 
     @staticmethod
     def _message(nonce: str, action: str, resource_id: str) -> bytes:
@@ -114,4 +116,4 @@ class OwnerPairingAdmin:
         action, resource_id = "device.revoke", device_id
         if not self._authorize(nonce, action, resource_id, proof):
             raise PermissionError("owner authorization required")
-        self._authority.revoke_device(device_id)
+        self._revoke_device(device_id)
