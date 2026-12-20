@@ -187,32 +187,36 @@ async def serve_with_pairing(
             raise PermissionError("pairing database directory must be private and owned by this user")
 
     authority = PersistentMobilePairingAuthority.from_platform_keystore(str(db_path))
-    audit = OwnerAdminAuditLog(str(db_path.parent / "owner-admin-audit.jsonl"))
-    components = build_pairing_components(hub, authority, owner_token, audit=audit)
+    try:
+        audit = OwnerAdminAuditLog(str(db_path.parent / "owner-admin-audit.jsonl"))
+        components = build_pairing_components(hub, authority, owner_token, audit=audit)
 
-    control_path = socket_path(port)
-    allowed_origins = origins if not loopback else ([None, _STARK_ORIGIN] if origins is None else origins)
-    async with listen(
-        components.router,
-        host,
-        port,
-        ssl=ssl_context,
-        max_size=8 << 20,
-        max_queue=16,
-        open_timeout=10,
-        ping_interval=20,
-        ping_timeout=20,
-        close_timeout=5,
-        origins=allowed_origins,
-        logger=ws_logger(),
-    ):
-        if sys.platform == "win32":
-            control = await _start_windows_control(hub, control_path)
-        else:
-            control = await asyncio.start_unix_server(hub.control, control_path)
-        async with control:
+        control_path = socket_path(port)
+        allowed_origins = origins if not loopback else ([None, _STARK_ORIGIN] if origins is None else origins)
+        async with listen(
+            components.router,
+            host,
+            port,
+            ssl=ssl_context,
+            max_size=8 << 20,
+            max_queue=16,
+            open_timeout=10,
+            ping_interval=20,
+            ping_timeout=20,
+            close_timeout=5,
+            origins=allowed_origins,
+            logger=ws_logger(),
+        ):
+            control = None
             try:
-                await asyncio.Future()
+                if sys.platform == "win32":
+                    control = await _start_windows_control(hub, control_path)
+                else:
+                    control = await asyncio.start_unix_server(hub.control, control_path)
+                async with control:
+                    await asyncio.Future()
             finally:
-                await hub.cancel_control()
-                authority.close()
+                if control is not None:
+                    await hub.cancel_control()
+    finally:
+        authority.close()
