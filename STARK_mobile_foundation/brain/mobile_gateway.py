@@ -96,7 +96,7 @@ class MobileGateway:
                     if device_id in self._active:
                         raise ValueError("device already has an active session")
 
-                nonce = self._authorizer._authority.issue_challenge(device_id, session_id)
+                nonce = self._authorizer.issue_challenge(device_id, session_id)
                 await self._send(websocket, "auth.challenge", {"session_id": session_id, "nonce": nonce})
 
                 proof_event = self._decode(await websocket.recv(), _MAX_HANDSHAKE_BYTES)
@@ -121,8 +121,8 @@ class MobileGateway:
                     raise ValueError("session.create required")
 
                 async with self._lock:
-                    if device_id in self._active:
-                        raise ValueError("device already has an active session")
+                    if device_id in self._active or not self._authorizer.is_device_active(device_id):
+                        raise ValueError("device is no longer authorized")
                     session = self._new_session(websocket)
                     # Bind the Freefall session identifier to the challenge
                     # identifier. Never accept a client-provided owner proof.
@@ -137,7 +137,9 @@ class MobileGateway:
             # Mobile clients may submit text only. In particular, binary
             # frames, screen/audio, state, computer results, capability
             # negotiation and arbitrary Freefall event types are rejected.
-            async for raw in websocket:
+            while True:
+                async with asyncio.timeout(300):
+                    raw = await websocket.recv()
                 if not isinstance(raw, str) or len(raw.encode("utf-8")) > _MAX_EVENT_BYTES:
                     await websocket.close(1008, "text-only mobile session")
                     break
