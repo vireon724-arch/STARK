@@ -12,7 +12,7 @@ class MobileSessionAuthorizerTests(unittest.TestCase):
             random_bytes=lambda n: bytes(range(n)),
         )
         ticket = self.authority.create_pairing_ticket()
-        self.authority.request_pairing(ticket, "STARK iPad")
+        self.authority.request_pairing(ticket, "STARK iPad", "ipad_test_01")
         self.authority.approve_pairing(ticket, "ipad_01")
         self.authority.take_approved_credential(ticket)
         self.authorizer = MobileSessionAuthorizer(self.authority)
