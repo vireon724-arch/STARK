@@ -157,8 +157,13 @@ class PersistentMobilePairingAuthority:
                 return previous_key_id, new_key_id
             except Exception:
                 self._db.rollback()
-                # The previous key is deliberately retained. A failed migration
-                # leaves old ciphertext decryptable and the new key active.
+                # Restore the previous active key after a failed DB migration.
+                # If cleanup fails, retain both keys rather than risk data loss.
+                try:
+                    self._platform_key_store.activate(previous_key_id)
+                    self._platform_key_store.retire(new_key_id)
+                except Exception:
+                    pass
                 raise
 
     def retire_encryption_key(self, key_id: str) -> None:
