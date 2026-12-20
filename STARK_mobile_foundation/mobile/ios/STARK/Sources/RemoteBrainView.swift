@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct RemoteBrainView: View {
+    @Environment(\.scenePhase) private var scenePhase
     @StateObject private var connection = BrainConnection()
     @State private var endpoint = ""
     @State private var draft = ""
@@ -89,6 +90,13 @@ struct RemoteBrainView: View {
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("Done") { connection.disconnect() }
+                }
+            }
+            .onChange(of: scenePhase) { _, phase in
+                if phase == .background {
+                    connection.suspendForBackground()
+                } else if phase == .active {
+                    connection.resumeAfterForeground()
                 }
             }
             .onDisappear {
