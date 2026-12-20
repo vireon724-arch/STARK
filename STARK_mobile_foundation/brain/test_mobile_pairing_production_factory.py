@@ -4,7 +4,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from persistent_mobile_pairing import PersistentMobilePairingAuthority
+from persistent_mobile_pairing import PersistentMobilePairingAuthority, PersistentPairingError
 
 
 class TestOnlyKeyStore:
@@ -31,7 +31,7 @@ class ProductionPairingFactoryTests(unittest.TestCase):
                 authority.request_pairing(ticket, "STARK iPad", "ipad_rotation_test")
                 request = authority.list_pending_pairings()[0]
                 authority.approve_pairing_request(request["request_id"], "ipad_rotation_test")
-                with self.assertRaises(Exception):
+                with self.assertRaises(PersistentPairingError):
                     authority.retire_encryption_key(old_id)
 
                 new_id = authority.rotate_encryption_key()
