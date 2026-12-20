@@ -179,6 +179,8 @@ struct ContentView: View {
             TextField("Message STARK…", text: $draft, axis: .vertical)
                 .lineLimit(1...4)
                 .textFieldStyle(.roundedBorder)
+                .accessibilityLabel("Message STARK")
+                .accessibilityHint("Messages are processed locally on this iPad.")
                 .disabled(!brain.isReady || brain.isGenerating)
             Button {
                 let text = draft
@@ -187,9 +189,18 @@ struct ContentView: View {
             } label: {
                 Image(systemName: "arrow.up.circle.fill").font(.title)
             }
-            .disabled(!brain.isReady || brain.isGenerating || draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            .disabled(!brain.isReady || brain.isGenerating || !canSendDraft)
         }
         .padding()
+        .overlay(alignment: .topLeading) {
+            if draft.lengthOfBytes(using: .utf8) > 4_000 {
+                Text("Message exceeds the 4,000-byte local input limit.")
+                    .font(.caption)
+                    .foregroundStyle(.red)
+                    .padding(.horizontal)
+                    .offset(y: -18)
+            }
+        }
     }
 
     private var canSendDraft: Bool {
