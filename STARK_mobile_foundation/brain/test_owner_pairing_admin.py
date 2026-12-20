@@ -1,4 +1,5 @@
 """Purpose-bound owner administration tests."""
+import asyncio
 import os
 import tempfile
 import unittest
@@ -125,11 +126,11 @@ class OwnerPairingAdminTests(unittest.TestCase):
         self.assertTrue(self.authority.is_device_active("ipad_admin_revoke"))
 
         nonce = self.admin.issue_challenge("device.revoke", "ipad_admin_revoke")
-        self.admin.revoke(
+        asyncio.run(self.admin.revoke(
             nonce,
             self.proof(nonce, "device.revoke", "ipad_admin_revoke"),
             "ipad_admin_revoke",
-        )
+        ))
         self.assertFalse(self.authority.is_device_active("ipad_admin_revoke"))
 
     def test_key_rotation_and_retirement_require_owner_proofs(self):
