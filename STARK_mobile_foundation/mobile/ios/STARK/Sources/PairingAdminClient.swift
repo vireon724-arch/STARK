@@ -90,6 +90,32 @@ final class PairingAdminClient {
         )
     }
 
+    func rotateKey(endpoint: String) async throws -> (previous: String, active: String) {
+        let result = try await perform(
+            endpoint: endpoint,
+            action: "key.rotate",
+            resourceID: "active",
+            fields: [:]
+        )
+        guard let previous = result["previous_key_id"] as? String,
+              let active = result["active_key_id"] as? String else {
+            throw PairingAdminError.invalidResponse
+        }
+        return (previous, active)
+    }
+
+    func retireKey(endpoint: String, keyID: String) async throws {
+        guard keyID.range(of: "^[A-Za-z0-9._-]{1,64}$", options: .regularExpression) != nil else {
+            throw PairingAdminError.invalidRequest
+        }
+        _ = try await perform(
+            endpoint: endpoint,
+            action: "key.retire",
+            resourceID: keyID,
+            fields: ["key_id": keyID]
+        )
+    }
+
     private func perform(
         endpoint: String,
         action: String,
