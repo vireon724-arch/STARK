@@ -102,7 +102,9 @@ enum LocalModelStore {
             throw LocalBrainError.insufficientStorage
         }
 
-        if !partialIsComplete {
+        if partialIsComplete {
+            progress(1)
+        } else {
             try await downloadModel(
                 to: partialURL,
                 validatorURL: validatorURL,
