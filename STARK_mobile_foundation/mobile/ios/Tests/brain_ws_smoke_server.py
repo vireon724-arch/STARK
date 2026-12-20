@@ -89,6 +89,8 @@ def main():
                 raise RuntimeError("unexpected session.create payload")
             send_text(conn, {
                 "type": "session.created",
+                "id": "smoke-event-1",
+                "ts": 1,
                 "session": "stark-smoke-session",
                 "data": {"session": "stark-smoke-session", "brain": "STARK-CI-Mock"}
             })
@@ -101,6 +103,8 @@ def main():
                 raise RuntimeError("unexpected input.text.append payload")
             send_text(conn, {
                 "type": "say",
+                "id": "smoke-event-2",
+                "ts": 2,
                 "session": "stark-smoke-session",
                 "data": {"text": "mock reply received"}
             })
