@@ -187,7 +187,7 @@ jobs:
             -scheme STARKKeychainTests \
             -destination "platform=iOS Simulator,id=$SIMULATOR_ID" \
             -derivedDataPath "$RUNNER_TEMP/STARKKeychainTestDerivedData" \
-            CODE_SIGNING_ALLOWED=NO
+            CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=-
 
       - name: Build iPadOS-compatible iOS Simulator app
         run: |
