@@ -34,6 +34,14 @@ jobs:
             -o /tmp/stark-owner-proof-tests
           /tmp/stark-owner-proof-tests
 
+      - name: Run device credential Keychain tests
+        run: |
+          swiftc -framework Security \
+            STARK_mobile_foundation/mobile/ios/STARK/Sources/BrainDeviceCredentialStore.swift \
+            STARK_mobile_foundation/mobile/ios/Tests/BrainDeviceCredentialStoreTests.swift \
+            -o /tmp/stark-device-keychain-tests
+          /tmp/stark-device-keychain-tests
+
       - name: Run BrainConnection transport integration tests
         run: |
           swiftc \
