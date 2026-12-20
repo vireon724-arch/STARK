@@ -28,7 +28,7 @@ This document is the acceptance ledger for the agreed iPad-first final developme
 
 ## 4. Final app quality
 
-- [x] First-run local Brain onboarding and a tool-permissions overview are implemented. Full iPad layout, accessibility audit, and complete loading/error states remain open.
+- [x] First-run local Brain onboarding and a tool-permissions overview are implemented. Chat deletion now requires destructive confirmation; oversized messages are blocked before submission; the Brain status exposes an accessibility label/value and preserves inference errors. Full iPad layout, accessibility audit, and complete loading/error states remain open.
 - [ ] Security review covering local data, Keychain, network boundaries, model provenance, prompt/tool boundaries, and logs.
 - [ ] Performance review for memory pressure, responsiveness, storage, and thermal behavior.
 - [ ] Final automated regression pass across Python gateway/authentication and Swift client code. Local chat persistence and default-deny permission tests have been added to CI but have not yet been verified on the current head.
