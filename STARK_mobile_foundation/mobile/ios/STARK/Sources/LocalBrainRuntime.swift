@@ -121,7 +121,7 @@ enum LocalModelStore {
 
         var request = URLRequest(url: LocalModelCatalog.downloadURL)
         if canResume, let storedETag {
-            request.setValue("bytes=\\(existingSize)-", forHTTPHeaderField: "Range")
+            request.setValue("bytes=\(existingSize)-", forHTTPHeaderField: "Range")
             request.setValue(storedETag, forHTTPHeaderField: "If-Range")
         }
 
@@ -135,7 +135,7 @@ enum LocalModelStore {
         let startingOffset: Int64
         if canResume && http.statusCode == 206 {
             let contentRange = http.value(forHTTPHeaderField: "Content-Range") ?? ""
-            guard contentRange.hasPrefix("bytes \\(existingSize)-"),
+            guard contentRange.hasPrefix("bytes \(existingSize)-"),
                   let storedETag, responseETag == storedETag else {
                 if allowRestart {
                     try? manager.removeItem(at: partialURL)
