@@ -125,6 +125,20 @@ class MobileGatewayTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(ws.close_info[0], 1008)
         self.assertEqual(self.sessions[0].received, [])
 
+    async def test_router_preserves_desktop_route_and_denies_unconfigured_mobile(self):
+        called = []
+        async def desktop(ws):
+            called.append("desktop")
+        hub = SimpleNamespace(websocket=desktop)
+        router = __import__("mobile_gateway").make_websocket_router(hub)
+        desktop_ws = FakeWebSocket([])
+        desktop_ws.request.path = "/v1/session"
+        await router(desktop_ws)
+        self.assertEqual(called, ["desktop"])
+        mobile_ws = FakeWebSocket([])
+        await router(mobile_ws)
+        self.assertEqual(mobile_ws.close_info[0], 1008)
+
     async def test_revocation_closes_active_socket(self):
         # Keep the post-auth iterator open until revoke is requested.
         session_id = "session_01"
