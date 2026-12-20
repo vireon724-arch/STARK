@@ -16,6 +16,8 @@ final class BrainConnection: ObservableObject {
     private static let maximumDisplayedTextBytes = 8_192
     private static let maximumIdentifierBytes = 256
     private let handshakeTimeoutNanoseconds: UInt64
+    private let reconnectBaseNanoseconds: UInt64
+    private let maximumReconnectAttempts: Int
     private let socketFactory: (URL) -> any BrainSocket
     private let deviceID: String
     private let credentialProvider: (String) throws -> Data?
@@ -32,15 +34,23 @@ final class BrainConnection: ObservableObject {
     private var handshakeTask: Task<Void, Never>?
     private var sessionID: String?
     private var connectionAttemptID: UUID?
+    private var reconnectTask: Task<Void, Never>?
+    private var reconnectEndpoint: String?
+    private var reconnectAttempts = 0
+    private var automaticReconnectEnabled = false
     private var lifecycle = BrainConnectionLifecycle()
 
     init(
         handshakeTimeoutNanoseconds: UInt64 = 12_000_000_000,
+        reconnectBaseNanoseconds: UInt64 = 1_000_000_000,
+        maximumReconnectAttempts: Int = 5,
         deviceID: String = BrainMobileIdentity.loadOrCreate(),
         credentialProvider: ((String) throws -> Data?)? = nil,
         socketFactory: ((URL) -> any BrainSocket)? = nil
     ) {
         self.handshakeTimeoutNanoseconds = handshakeTimeoutNanoseconds
+        self.reconnectBaseNanoseconds = max(10_000_000, reconnectBaseNanoseconds)
+        self.maximumReconnectAttempts = min(max(maximumReconnectAttempts, 0), 10)
         self.deviceID = deviceID
         self.credentialProvider = credentialProvider ?? {
             try BrainDeviceCredentialStore().load(account: $0)
@@ -49,19 +59,29 @@ final class BrainConnection: ObservableObject {
     }
 
     func connect(to rawAddress: String) async {
-        // Ignore repeated taps while an earlier attempt is validating or handshaking.
+        // A user-initiated connect enables bounded automatic recovery.
         guard !isConnecting, !isConnected else { return }
-        disconnect()
-        guard let attemptID = lifecycle.beginAttempt() else { return }
+        automaticReconnectEnabled = true
+        reconnectEndpoint = rawAddress
+        reconnectAttempts = 0
+        reconnectTask?.cancel()
+        reconnectTask = nil
+        await startConnection(to: rawAddress)
+    }
+
+    private func startConnection(to rawAddress: String) async {
+        guard !isConnecting, !isConnected else { return }
+        endConnection(keepStatus: true)
+        guard let attemptID = lifecycle.beginAttempt() else {
+            failConnection("Could not start a new Brain connection attempt.", shouldReconnect: false)
+            return
+        }
         isConnecting = true
         connectionAttemptID = attemptID
         status = "Checking endpoint…"
 
         do {
             let url = try BrainEndpoint.validate(rawAddress)
-
-            // This client speaks only the separate mobile route. Remote WSS
-            // remains blocked until persistent pairing and deployment gates pass.
             let scheme = url.scheme?.lowercased()
             let secureRemote = scheme == "wss"
             let safeLoopback = scheme == "ws" && BrainEndpoint.isLoopback(url.host)
@@ -85,8 +105,6 @@ final class BrainConnection: ObservableObject {
                 using: task
             )
 
-            // The receive loop may process a very fast session.created before send returns.
-            // In that case, do not overwrite the connected state or start a stale timeout.
             guard connectionAttemptID == attemptID, socket === task, !isConnected else { return }
             status = "Waiting for host authentication challenge…"
             handshakeTask = Task { [weak self, weak task] in
@@ -101,15 +119,15 @@ final class BrainConnection: ObservableObject {
                       self.lifecycle.isCurrent(attemptID),
                       !self.isConnected else { return }
 
-                self.disconnect(keepStatus: true)
-                self.status = "Timed out: Brain did not send session.created within 12 seconds."
-                self.appendLine(.system, self.status)
+                self.failConnection(
+                    "Timed out: Brain did not send session.created within 12 seconds.",
+                    shouldReconnect: true
+                )
             }
         } catch {
             guard connectionAttemptID == attemptID else { return }
-            disconnect(keepStatus: true)
-            status = error.localizedDescription
-            appendLine(.system, status)
+            let retry = !(error is EndpointError) && !(error is BrainConnectionError)
+            failConnection(error.localizedDescription, shouldReconnect: retry)
         }
     }
 
