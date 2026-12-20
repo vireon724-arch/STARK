@@ -213,6 +213,7 @@ enum LocalModelStore {
             ? Int64(http.expectedContentLength) + startingOffset
             : 0
         var received = startingOffset
+        var lastReportedProgress = 0.0
         var buffer = Data()
         buffer.reserveCapacity(64 * 1024)
         for try await byte in bytes {
@@ -222,7 +223,11 @@ enum LocalModelStore {
                 received += Int64(buffer.count)
                 buffer.removeAll(keepingCapacity: true)
                 if expectedLength > 0 {
-                    progress(min(1, Double(received) / Double(expectedLength)))
+                    let fraction = min(1, Double(received) / Double(expectedLength))
+                    if fraction - lastReportedProgress >= 0.01 {
+                        lastReportedProgress = fraction
+                        progress(fraction)
+                    }
                 }
             }
         }
