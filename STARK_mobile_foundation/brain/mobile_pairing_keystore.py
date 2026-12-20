@@ -46,7 +46,7 @@ class PlatformPairingKeyStore:
             if status == Security.errSecItemNotFound:
                 return None
             if status != Security.errSecSuccess:
-                raise RuntimeError("macOS Keychain read failed")
+                raise RuntimeError(f"macOS Keychain read failed (OSStatus {status})")
             return bytes(result)
 
         if sys.platform == "win32":
@@ -110,7 +110,7 @@ class PlatformPairingKeyStore:
                 insertion.update(attributes)
                 status = Security.SecItemAdd(insertion, None)
             if status != Security.errSecSuccess:
-                raise RuntimeError("macOS Keychain write failed")
+                raise RuntimeError(f"macOS Keychain write failed (OSStatus {status})")
             return
 
         if sys.platform == "win32":
@@ -145,7 +145,7 @@ class PlatformPairingKeyStore:
             }
             status = Security.SecItemDelete(query)
             if status not in (Security.errSecSuccess, Security.errSecItemNotFound):
-                raise RuntimeError("macOS Keychain delete failed")
+                raise RuntimeError(f"macOS Keychain delete failed (OSStatus {status})")
             return
 
         if sys.platform == "win32":
