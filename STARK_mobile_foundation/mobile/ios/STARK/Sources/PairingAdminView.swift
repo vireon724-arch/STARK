@@ -6,10 +6,12 @@ struct PairingAdminView: View {
     @State private var hasStoredOwnerToken = false
     @State private var pending: [PairingPendingRequest] = []
     @State private var newTicket: String?
+    @State private var pairingTicket = ""
     @State private var revokeDeviceID = ""
     @State private var status = "Pairing administration is available only when the host admin route is configured."
     @State private var isBusy = false
     @State private var client = PairingAdminClient()
+    @State private var enrollmentClient = PairingEnrollmentClient()
 
     var body: some View {
         NavigationStack {
@@ -60,6 +62,31 @@ struct PairingAdminView: View {
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
+                }
+
+                Section("Enroll this iPad") {
+                    TextField("One-time pairing ticket", text: $pairingTicket)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                    if let newTicket {
+                        Button("Use newly created ticket") {
+                            pairingTicket = newTicket
+                        }
+                    }
+                    Text("Device ID: \\(BrainMobileIdentity.loadOrCreate())")
+                        .font(.caption.monospaced())
+                        .foregroundStyle(.secondary)
+                    Button("Request pairing approval") {
+                        Task { await requestPairing() }
+                    }
+                    .disabled(isBusy || !canEnroll || pairingTicket.isEmpty)
+                    Button("Redeem approved credential") {
+                        Task { await redeemCredential() }
+                    }
+                    .disabled(isBusy || !canEnroll || pairingTicket.isEmpty)
+                    Text("The host owner must approve this exact device before the credential can be redeemed. The credential is stored only in this iPad's device-only Keychain.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
                 }
 
                 Section {
@@ -133,6 +160,10 @@ struct PairingAdminView: View {
             && hasStoredOwnerToken
     }
 
+    private var canEnroll: Bool {
+        !endpoint.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
     private func saveOwnerToken() {
         do {
             try BrainOwnerTokenStore().save(ownerTokenInput)
@@ -148,6 +179,44 @@ struct PairingAdminView: View {
         await runOperation {
             newTicket = try await client.createTicket(endpoint: endpoint)
             status = "A one-time pairing ticket was created."
+        }
+    }
+
+    private func requestPairing() async {
+        let deviceID = BrainMobileIdentity.loadOrCreate()
+        await runOperation {
+            try await enrollmentClient.requestPairing(
+                endpoint: endpoint,
+                ticket: pairingTicket.trimmingCharacters(in: .whitespacesAndNewlines),
+                deviceID: deviceID,
+                deviceName: "STARK iPad"
+            )
+            status = "Pairing request sent. Approve it in Pending device requests, then redeem the credential."
+        }
+    }
+
+    private func redeemCredential() async {
+        let deviceID = BrainMobileIdentity.loadOrCreate()
+        await runOperation {
+            do {
+                try await enrollmentClient.redeemApprovedCredential(
+                    endpoint: endpoint,
+                    ticket: pairingTicket.trimmingCharacters(in: .whitespacesAndNewlines),
+                    deviceID: deviceID
+                )
+                status = "Credential stored in this iPad's Keychain. The device is paired."
+            } catch PairingEnrollmentError.credentialStorageFailed {
+                if hasStoredOwnerToken {
+                    do {
+                        try await client.revoke(endpoint: endpoint, deviceID: deviceID)
+                        status = "Keychain storage failed; host revocation succeeded. Create a new ticket and retry pairing."
+                    } catch {
+                        status = "Keychain storage failed and host revocation was not confirmed. Do not connect this device; revoke it manually from the host."
+                    }
+                } else {
+                    status = "Keychain storage failed. Do not connect this device; an owner must revoke it and issue a new ticket."
+                }
+            }
         }
     }
 
