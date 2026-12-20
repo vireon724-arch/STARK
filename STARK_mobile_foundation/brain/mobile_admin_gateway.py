@@ -74,6 +74,10 @@ class MobileAdminGateway:
             if not isinstance(request_id, str) or not _REQUEST_ID.fullmatch(request_id):
                 raise ValueError("invalid pairing request")
             return action, request_id
+        if action == "device.list":
+            if set(data) != {"action"}:
+                raise ValueError("invalid device-list request")
+            return action, "active"
         if action == "device.revoke":
             if set(data) != {"action", "device_id"}:
                 raise ValueError("invalid revocation request")
@@ -139,6 +143,8 @@ class MobileAdminGateway:
                 elif action == "pairing.reject":
                     self._admin.reject(nonce, proof, start["data"]["request_id"])
                     result = {"rejected": True}
+                elif action == "device.list":
+                    result = {"devices": self._admin.list_devices(nonce, proof)}
                 elif action == "device.revoke":
                     self._admin.revoke(nonce, proof, start["data"]["device_id"])
                     result = {"revoked": True}
