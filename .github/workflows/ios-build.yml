@@ -80,6 +80,18 @@ jobs:
             -o /tmp/stark-owner-token-tests
           /tmp/stark-owner-token-tests
 
+      - name: Run pairing admin client tests
+        run: |
+          swiftc -framework CryptoKit -framework Security \
+            STARK_mobile_foundation/mobile/ios/STARK/Sources/BrainEndpoint.swift \
+            STARK_mobile_foundation/mobile/ios/STARK/Sources/BrainOwnerProof.swift \
+            STARK_mobile_foundation/mobile/ios/STARK/Sources/BrainOwnerTokenStore.swift \
+            STARK_mobile_foundation/mobile/ios/STARK/Sources/BrainSocket.swift \
+            STARK_mobile_foundation/mobile/ios/STARK/Sources/PairingAdminClient.swift \
+            STARK_mobile_foundation/mobile/ios/Tests/PairingAdminClientTests.swift \
+            -o /tmp/stark-pairing-admin-client-tests
+          /tmp/stark-pairing-admin-client-tests
+
       - name: Run BrainConnection transport integration tests
         run: |
           swiftc -framework CryptoKit -framework Security \
