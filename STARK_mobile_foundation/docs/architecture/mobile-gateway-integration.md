@@ -1,6 +1,6 @@
 # STARK mobile gateway integration — implementation plan
 
-Status: host-side gateway handler and route dispatcher implemented on the pinned source seam. No public listener, persistent device registry, or remote WSS deployment is enabled.
+Status: host-side gateway handler and route dispatcher implemented on the pinned source seam. A SQLite persistence core now exists, but its production AEAD/key provider, pairing API/UI, credential delivery, deployed host wiring, and remote WSS are not enabled.
 
 ## Pinned upstream and verified seam
 
@@ -47,7 +47,7 @@ The separate collection is a security boundary, not merely bookkeeping. Tests mu
 - Device revocation invalidates future challenges and closes the active mobile socket. A route dispatcher preserves the upstream `/v1/session` desktop handler and denies the mobile route when no gateway is explicitly supplied.
 - CI verifies the pinned upstream source contract and tests non-owner enforcement, restricted payload, route separation, forbidden event rejection, and active-session revocation.
 
-This is a tested host-side adapter, not a production deployment. The pairing authority remains in-memory and is test/prototype-only. The iOS client handshake and host approval/rejection primitives have since been implemented, but the route dispatcher is not wired into a deployed Freefall host process and there is no network pairing request endpoint, operator UI, or secure credential transfer. Do not expose this handler publicly until a persistent transactional device registry, explicit host approval/provisioning UI, credential rotation, rate limiting, TLS/WSS termination, strict host/origin allow-list, connection limits, redacted audit logs, and end-to-end host tests are complete.
+This is a host-side adapter and persistence foundation, not a production deployment. The in-memory pairing authority remains test/prototype-only; a separate SQLite-backed persistence core has since been added, but it is not yet a production-ready encrypted registry. The iOS client handshake and host approval/rejection primitives have since been implemented, but the route dispatcher is not wired into a deployed Freefall host process and there is no network pairing request endpoint, operator UI, or secure credential transfer. Do not expose this handler publicly until a persistent transactional device registry, explicit host approval/provisioning UI, credential rotation, rate limiting, TLS/WSS termination, strict host/origin allow-list, connection limits, redacted audit logs, and end-to-end host tests are complete.
 
 ## Required tests before enabling the route
 
@@ -71,7 +71,7 @@ The iOS app remains dry-run-only. Remote WSS/LAN connection, pairing UI, credent
 
 - Added `BrainMobileAuth.swift` to the iOS app target. It implements the exact mobile role prefix and message binding used by the Python verifier: role, device ID, session ID, and fresh nonce.
 - Added a fixed cross-language HMAC-SHA256 test vector shared with the Python implementation, plus negative checks for short credentials, invalid nonce, and session-ID substitution.
-- This is only the cryptographic proof primitive. It does not yet implement the iOS three-message WebSocket handshake, secure credential provisioning, pairing UI, or production host integration. The current iOS `BrainConnection` still uses the legacy local `/v1/session` development path and remote WSS remains blocked.
+- This is only the cryptographic proof primitive. It does not yet implement the iOS three-message WebSocket handshake, secure credential provisioning, pairing UI, or production host integration. At that earlier checkpoint the iOS client handshake had not yet been wired; the later iOS mobile-handshake checkpoint below supersedes that historical note. Remote WSS remains blocked.
 - GitHub Actions runs #71 and #72 both completed successfully on 2026-12-20. Run #72 includes the cross-language mobile proof vector and passed all Python security tests, Swift endpoint/owner-proof/Keychain/transport/lifecycle tests, localhost WebSocket smoke test, and iOS Simulator build. [Run #71](https://github.com/vireon724-arch/STARK/actions/runs/50633169693) · [Run #72](https://github.com/vireon724-arch/STARK/actions/runs/50633174274).
 
 ## iOS mobile handshake and host approval primitives (2026-12-20)
