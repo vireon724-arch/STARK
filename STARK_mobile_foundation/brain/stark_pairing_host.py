@@ -185,6 +185,13 @@ async def serve_with_pairing(
         directory_info = db_path.parent.stat()
         if directory_info.st_uid != os.getuid() or directory_info.st_mode & 0o077:
             raise PermissionError("pairing database directory must be private and owned by this user")
+    elif os.name == "nt":
+        home = Path.home().resolve()
+        try:
+            if os.path.commonpath((str(home), str(db_path))) != str(home):
+                raise PermissionError("Windows pairing state must remain under the current user profile")
+        except ValueError as exc:
+            raise PermissionError("invalid Windows pairing state path") from exc
 
     authority = PersistentMobilePairingAuthority.from_platform_keystore(str(db_path))
     try:
