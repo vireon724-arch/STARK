@@ -62,9 +62,10 @@ final class BrainConnection: ObservableObject {
 
             // This client speaks only the separate mobile route. Remote WSS
             // remains blocked until persistent pairing and deployment gates pass.
-            guard url.path == "/v1/mobile-session",
-                  url.scheme?.lowercased() == "ws",
-                  BrainEndpoint.isLoopback(url.host) else {
+            let scheme = url.scheme?.lowercased()
+            let secureRemote = scheme == "wss"
+            let safeLoopback = scheme == "ws" && BrainEndpoint.isLoopback(url.host)
+            guard url.path == "/v1/mobile-session", secureRemote || safeLoopback else {
                 throw BrainConnectionError.gatewayNotReady
             }
             let sessionID = UUID().uuidString
@@ -435,7 +436,7 @@ enum BrainConnectionError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .gatewayNotReady:
-            return "Only the loopback /v1/mobile-session development gateway is enabled. Remote WSS/LAN is blocked."
+            return "Mobile sessions require loopback ws or certificate-validated remote wss at /v1/mobile-session."
         case .pairingRequired:
             return "This iPad is not paired with the host yet. Complete host-approved pairing before connecting."
         case .encoding:
