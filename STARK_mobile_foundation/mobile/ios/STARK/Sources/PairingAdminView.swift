@@ -250,8 +250,6 @@ struct PairingAdminView: View {
         do {
             try BrainOwnerTokenStore().delete()
             hasStoredOwnerToken = false
-            previousKeyID = nil
-            activeKeyID = nil
             status = "Saved owner token removed from this iPad."
         } catch {
             status = error.localizedDescription
