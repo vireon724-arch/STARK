@@ -17,6 +17,8 @@
 - Secure random nonce generation and role-separated proof verification.
 - Device-only iOS Keychain credential storage primitive (save/load/delete; minimum 256-bit credential).
 - Separate mobile-role HMAC proof primitive bound to device ID, fresh challenge nonce, and session ID.
+- iOS `BrainConnection` challenge-response sequence (`auth.start` → `auth.challenge` → `auth.proof` → `session.create`) using only the per-device Keychain credential; unpaired devices fail closed.
+- Host pairing authority operations to list pending requests without exposing ticket/credential values, explicitly approve or reject by opaque request ID, and issue a one-time retrievable 256-bit device credential.
 - Server-side mobile session policy helper that forces dry-run, no Drive consent, confirmations on, no target app/screen capture, empty capabilities, and app notes off.
 - Unit tests for proof role separation, device/nonce/session binding, malformed inputs, policy override, privilege-escalation attempts, revocation, ticket expiry/single-use, and challenge expiry/replay.
 - CI compatibility vectors for app and Brain proof roles, Keychain tests, transport integration, lifecycle, WebSocket smoke, and iOS Simulator build.
@@ -76,3 +78,17 @@ The adapter is not a live deployed service. The in-memory pairing authority is p
 - GitHub Actions runs #71 and #72 both completed successfully. Run #72 includes the Swift/Python cross-language mobile proof vector and passed the full Python security suite, Swift endpoint/owner-proof/Keychain/transport/lifecycle tests, localhost WebSocket smoke test, and iOS Simulator build. [Run #71](https://github.com/vireon724-arch/STARK/actions/runs/50633169693) · [Run #72](https://github.com/vireon724-arch/STARK/actions/runs/50633174274).
 - Remaining blockers are still production-grade: the iOS WebSocket auth handshake is not wired into `BrainConnection`; there is no host pairing/provisioning UI or persistent transactional device registry; the gateway router is not installed into a deployed host process; WSS/TLS termination, origin/host allow-list, rate limiting, connection limits, credential rotation, redacted audit logs, and end-to-end deployment tests remain unimplemented. Keep remote WSS/LAN disabled.
 - The iPad physical test remains deferred until a real host pairing flow and iOS client handshake exist. Desktop owner authentication and owner-local control must remain unchanged.
+
+## iPad authentication handshake + host pairing checkpoint (2026-12-20)
+
+- Added `BrainMobileAuth.swift` with a cross-language HMAC-SHA256 vector matching the Python verifier.
+- Wired `BrainConnection` to the separate `/v1/mobile-session` route and the three-message authentication exchange. The app reads only its mobile-device Keychain item; it never reads or sends the desktop owner token. A missing credential prevents proof and session creation.
+- Updated the iPad connection screen to use the mobile route. The device ID is a non-secret local identifier; the credential remains device-only and non-synchronizable in Keychain.
+- Added host-side pending request listing, explicit approval/rejection, and tests. The request list exposes only an opaque request ID and device display name.
+- CI run #85 is running on commit `7ffc7963e346f47fb21fbef66a6f06e53028a075`; it includes the iOS handshake integration tests and app build. A further unpaired-device regression test and documentation updates were committed after that run started, so a fresh CI run is still required before calling this checkpoint verified.
+
+### Still blocked / not production-ready
+
+- Pairing authority is in-memory only; no persistent encrypted registry, pairing request network route, operator approval UI, credential provisioning/rotation, or secure one-time credential transfer to iPad.
+- The mobile gateway route dispatcher is not installed into a deployed host process. There is no TLS/WSS deployment, host/origin allow-list, rate limiting, connection limits, or redacted audit-log pipeline.
+- Remote WSS/LAN and all computer-control capabilities remain disabled. Physical iPad testing is deferred until the host route and approved credential provisioning are integrated end-to-end.
