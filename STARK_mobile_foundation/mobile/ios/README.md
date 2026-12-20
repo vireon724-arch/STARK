@@ -20,7 +20,7 @@ The selected Qwen3 checkpoint is Apache-2.0 licensed. Model weights are not bund
 - The existing Python Mobile Gateway and WebSocket authentication foundation remain separate compatibility work. They are not required for local chat and are not started on iPad.
 - Local mode has no screen, audio, accessibility, automation, or computer-control capabilities.
 - Cloud/remote inference is not silently used as a fallback. The local model remains the source of responses when offline.
-- The model download is an explicit user action. Keep the app open until the large download completes.
+- The model download is an explicit user action. Streaming progress and HTTP Range/ETag resume support are implemented; keep the app open for the most reliable first download, and verify interruption recovery on the physical iPad.
 
 ## Build
 
@@ -35,4 +35,4 @@ The upstream llama.cpp XCFramework is device-only (no iOS Simulator slice). CI t
 
 ## Not production-ready yet
 
-Physical A16 performance/memory validation, model-download resume support, app lifecycle interruption recovery, accessibility review, privacy labels, final signing identity, App Store metadata, and a separately reviewed optional cloud provider are still required. No claim of production readiness should be made until those gates pass.
+Physical A16 performance/memory validation, on-device verification of resumable model downloads and interrupted-chat retry, accessibility review, privacy labels, final signing identity, App Store metadata, and a separately reviewed optional cloud provider are still required. No claim of production readiness should be made until those gates pass.
