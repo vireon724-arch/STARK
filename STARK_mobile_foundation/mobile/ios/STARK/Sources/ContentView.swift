@@ -15,8 +15,14 @@ struct ContentView: View {
             }
             .navigationTitle("STARK")
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
+                ToolbarItemGroup(placement: .topBarTrailing) {
                     Button("Clear") { brain.clearConversation() }
+                    if brain.isReady {
+                        Button("Unload model") {
+                            Task { await brain.unloadLocalBrain() }
+                        }
+                        .disabled(brain.isGenerating || brain.isPreparing)
+                    }
                 }
             }
         }
