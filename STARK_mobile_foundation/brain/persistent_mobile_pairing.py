@@ -22,6 +22,8 @@ _DEVICE_RE = re.compile(r"^[A-Za-z0-9_-]{1,128}$")
 _NAME_RE = re.compile(r"^[^\x00-\x1f\x7f]{1,64}$")
 _NONCE_RE = re.compile(r"^[A-Za-z0-9]{32,128}$")
 _SESSION_RE = re.compile(r"^[A-Za-z0-9_-]{1,128}$")
+_ADMIN_ACTION_RE = re.compile(r"^[a-z][a-z0-9_.-]{1,63}$")
+_ADMIN_RESOURCE_RE = re.compile(r"^[A-Za-z0-9_.:-]{1,192}$")
 
 
 class PersistentPairingError(ValueError):
@@ -92,6 +94,14 @@ class PersistentMobilePairingAuthority:
                     ON pairing_tickets(state, expires_at);
                 CREATE INDEX IF NOT EXISTS mobile_challenge_expiry
                     ON mobile_challenges(expires_at);
+                CREATE TABLE IF NOT EXISTS owner_admin_challenges (
+                    nonce_hash TEXT PRIMARY KEY,
+                    action TEXT NOT NULL,
+                    resource_id TEXT NOT NULL,
+                    expires_at REAL NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS owner_admin_challenge_expiry
+                    ON owner_admin_challenges(expires_at);
             """)
 
     @classmethod
@@ -317,6 +327,63 @@ class PersistentMobilePairingAuthority:
                     valid = False
                 self._db.commit()
                 return valid
+            except Exception:
+                self._db.rollback()
+                return False
+
+    def issue_owner_admin_challenge(
+        self, action: str, resource_id: str, *, ttl_seconds: float = 30.0
+    ) -> str:
+        """Issue a short-lived, one-use nonce bound to one admin operation."""
+        if (
+            not isinstance(action, str) or not _ADMIN_ACTION_RE.fullmatch(action)
+            or not isinstance(resource_id, str) or not _ADMIN_RESOURCE_RE.fullmatch(resource_id)
+            or not isinstance(ttl_seconds, (int, float)) or not 1.0 <= ttl_seconds <= 60.0
+        ):
+            raise PersistentPairingError("invalid owner administration challenge")
+        nonce_bytes = self._random_bytes(32)
+        if not isinstance(nonce_bytes, bytes) or len(nonce_bytes) != 32:
+            raise PersistentPairingError("secure owner challenge generation failed")
+        nonce = nonce_bytes.hex()
+        with self._lock:
+            self._db.execute(
+                "INSERT INTO owner_admin_challenges(nonce_hash,action,resource_id,expires_at) VALUES(?,?,?,?)",
+                (
+                    hashlib.sha256(nonce.encode("ascii")).hexdigest(),
+                    action,
+                    resource_id,
+                    self._clock() + float(ttl_seconds),
+                ),
+            )
+        return nonce
+
+    def consume_owner_admin_challenge(self, nonce: str, action: str, resource_id: str) -> bool:
+        """Consume an admin nonce once, even when its operation binding is wrong."""
+        if (
+            not isinstance(nonce, str) or not _NONCE_RE.fullmatch(nonce)
+            or not isinstance(action, str) or not _ADMIN_ACTION_RE.fullmatch(action)
+            or not isinstance(resource_id, str) or not _ADMIN_RESOURCE_RE.fullmatch(resource_id)
+        ):
+            return False
+        digest = hashlib.sha256(nonce.encode("ascii")).hexdigest()
+        with self._lock:
+            try:
+                self._db.execute("BEGIN IMMEDIATE")
+                row = self._db.execute(
+                    "SELECT action,resource_id,expires_at FROM owner_admin_challenges WHERE nonce_hash=?",
+                    (digest,),
+                ).fetchone()
+                self._db.execute(
+                    "DELETE FROM owner_admin_challenges WHERE nonce_hash=?",
+                    (digest,),
+                )
+                self._db.commit()
+                return bool(
+                    row is not None
+                    and self._clock() < row["expires_at"]
+                    and row["action"] == action
+                    and row["resource_id"] == resource_id
+                )
             except Exception:
                 self._db.rollback()
                 return False
