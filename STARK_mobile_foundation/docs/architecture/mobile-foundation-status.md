@@ -63,7 +63,7 @@ Detailed seam, lifecycle requirements, and test gates: [mobile-gateway-integrati
 - Added `brain/mobile_gateway.py`: separate `/v1/mobile-session` authentication handler and route dispatcher preserving the desktop `/v1/session` handler. The mobile route fails closed when no gateway is configured.
 - The handler authenticates a paired device before creating a real upstream `Session`, forces non-owner state (`owner=False`, `owner_proof=None`), applies the server-owned dry-run policy, tracks sessions outside `Hub.sessions`, accepts only bounded text input, rejects binary/screen/audio/arbitrary/computer-command events, and supports active-session closure on device revocation.
 - Added tests for gateway authorization, non-owner role, session separation, text-only event allowlist, revocation, desktop route preservation, and pinned upstream source assumptions.
-- GitHub Actions run #70 reached and passed the Python suite, endpoint/proof/Keychain/transport/lifecycle tests, localhost WebSocket smoke test, and was building the iOS Simulator app at the last check. Final run result is tracked separately; do not call this build passed until GitHub reports completion.
+- GitHub Actions run #70 completed successfully on commit `e690598ba75c66efdc3fdcc152131ea377959847`. The pinned submodule verification, full Python suite (including gateway tests), endpoint validation, owner-proof compatibility, Keychain, transport integration, lifecycle, localhost WebSocket smoke test, and iOS Simulator build all passed. [Run #70](https://github.com/vireon724-arch/STARK/actions/runs/50632783485).
 
 ### Remaining production gates
 
