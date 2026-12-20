@@ -19,6 +19,43 @@ STARK mobile therefore must not reuse or impersonate the desktop app's owner ide
 7. The gateway authorizes the device as mobile_dry_run, not as the desktop owner. It may relay text-only dry-run sessions and may not change owner settings or access owner-only control channels.
 8. The host can revoke a device. Revocation invalidates its credential and active sessions.
 
+## Verified upstream Brain constraints
+
+Reviewed upstream Freefall server source at pinned commit
+`67d375713405aab12cea4bc5eadab121d822af71` (`src/freefall/server/__init__.py`
+and `src/freefall/server/session.py`). The current server has these security
+semantics:
+
+- If `FREEFALL_OWNER_TOKEN` is configured, `Hub.owner_only` is true and
+  unproven sessions are rejected before `Session.create`.
+- A successful desktop owner proof sets `Session.owner = true` and returns a
+  role-separated brain proof in `session.created`.
+- Only `Session.owner` may turn confirmations off; Drive consent and custom
+  Live-provider selection also have owner/config restrictions.
+- The existing local control channel can address an active session and is not
+  a mobile pairing interface.
+
+### Required host integration shape
+
+- Do not weaken or replace `Hub.owner_proof`, `owner_only`, or desktop owner
+  semantics. Keep existing desktop owner proof vectors and owner-only tests.
+- Add a separate mobile-device authentication verifier and explicit session
+  role (for example, `mobile_device`). A valid mobile proof must never set
+  `Session.owner` or populate `Session.owner_proof`.
+- Authenticate the device before accepting its session payload. Server-side
+  policy must force `mode=dry-run`, `modes=[dry-run]`, `confirmations=true`,
+  no Drive consent, no target app, and an empty capability set; do not rely on
+  client-supplied restrictions.
+- Keep mobile sessions out of the owner-only local control channel. Mobile
+  authorization must not grant access to desktop settings, owner-only APIs,
+  MCP control, or other sessions.
+- Prefer a separate authenticated gateway route/adapter for mobile WSS rather
+  than exposing the existing raw Brain WebSocket. The gateway must bind the
+  authenticated device identity to exactly one session and enforce revocation
+  for active connections.
+- If the host cannot enforce these restrictions end-to-end, reject mobile
+  pairing rather than falling back to desktop owner authentication.
+
 ## Mandatory controls before enabling remote WSS
 
 - TLS 1.2+ (prefer TLS 1.3), valid hostname and system trust evaluation; no user-facing certificate bypass.
@@ -45,4 +82,4 @@ STARK mobile therefore must not reuse or impersonate the desktop app's owner ide
 
 ## Current implementation boundary
 
-BrainOwnerProof.swift implements only the existing Freefall owner HMAC primitive and compatibility tests. It does not store a token, provision a device, contact a gateway, or enable remote WSS. The next implementation must add a distinct mobile-device authorization path on the Brain host and a reviewed gateway; until then BrainConnection must continue rejecting remote WSS.
+BrainOwnerProof.swift implements only the existing Freefall owner HMAC primitive and compatibility tests. BrainDeviceCredentialStore.swift now provides device-only iOS Keychain storage for a credential of at least 256 bits; it is a storage primitive, not a provisioning or pairing flow. No mobile credential is issued, no gateway is contacted, and remote WSS remains blocked. The next implementation must add the distinct mobile-device authorization path on the Brain host and a reviewed gateway; until then BrainConnection must continue rejecting remote WSS.
