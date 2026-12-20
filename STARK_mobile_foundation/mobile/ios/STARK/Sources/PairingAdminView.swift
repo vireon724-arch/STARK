@@ -9,6 +9,8 @@ struct PairingAdminView: View {
     @State private var newTicket: String?
     @State private var pairingTicket = ""
     @State private var revokeDeviceID = ""
+    @State private var previousKeyID: String?
+    @State private var activeKeyID: String?
     @State private var status = "Pairing administration is available only when the host admin route is configured."
     @State private var isBusy = false
     @State private var client = PairingAdminClient()
@@ -149,6 +151,29 @@ struct PairingAdminView: View {
                     .disabled(isBusy || !canConnect || revokeDeviceID.isEmpty)
                 }
 
+                Section("Pairing encryption keys") {
+                    Button("Rotate pairing encryption key") {
+                        Task { await rotateKey() }
+                    }
+                    .disabled(isBusy || !canConnect)
+
+                    if let activeKeyID {
+                        Text("Active key: " + activeKeyID)
+                            .font(.caption.monospaced())
+                    }
+                    if let previousKeyID {
+                        Text("Previous key: " + previousKeyID)
+                            .font(.caption.monospaced())
+                        Button("Retire previous key", role: .destructive) {
+                            Task { await retirePreviousKey() }
+                        }
+                        .disabled(isBusy || !canConnect)
+                    }
+                    Text("Rotation re-encrypts active device credentials before the old key can be retired. Retirement is refused while any active credential still depends on that key.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+
                 Section("Status") {
                     if isBusy { ProgressView() }
                     Text(status)
@@ -249,6 +274,24 @@ struct PairingAdminView: View {
             try await client.reject(endpoint: endpoint, request: request)
             pending.removeAll { $0.id == request.id }
             status = "Rejected \(request.deviceName)."
+        }
+    }
+
+    private func rotateKey() async {
+        await runOperation {
+            let rotated = try await client.rotateKey(endpoint: endpoint)
+            previousKeyID = rotated.previous
+            activeKeyID = rotated.active
+            status = "Pairing credentials were re-encrypted under the new active key."
+        }
+    }
+
+    private func retirePreviousKey() async {
+        guard let keyID = previousKeyID else { return }
+        await runOperation {
+            try await client.retireKey(endpoint: endpoint, keyID: keyID)
+            previousKeyID = nil
+            status = "The unused previous pairing key was retired."
         }
     }
 
