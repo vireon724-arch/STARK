@@ -11,7 +11,7 @@ enum BrainEndpoint {
             scheme == "ws" || scheme == "wss",
             let host = components.host,
             !host.isEmpty,
-            components.path == "/v1/session",
+            (components.path == "/v1/session" || components.path == "/v1/mobile-session"),
             components.user == nil,
             components.password == nil,
             components.query == nil,
@@ -112,7 +112,7 @@ enum EndpointError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .invalid:
-            return "Enter a valid WebSocket URL ending in /v1/session. Credentials, query strings, and fragments are not allowed."
+            return "Enter a valid WebSocket URL ending in /v1/session or /v1/mobile-session. Credentials, query strings, and fragments are not allowed."
         case .insecureRemote:
             return "Unencrypted WebSocket connections are allowed only on loopback addresses. Remote connections require the secure gateway."
         }
