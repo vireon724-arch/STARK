@@ -22,7 +22,7 @@ This document is the acceptance ledger for the agreed iPad-first final developme
 
 - [x] Durable, local-first chat history with bounded storage, device-only Application Support storage, and clear/delete control is implemented. Context-window budgeting and regression verification remain open.
 - [ ] Explicit local-versus-remote provider selection; remote use must be opt-in and disclose when data leaves the iPad.
-- [ ] Permission broker for tools: deny by default, least privilege, user confirmation for consequential actions, and auditable outcomes.
+- [x] Default-deny tool permission broker, one-time single-use approval tokens, and a permissions overview screen are implemented. All tool capabilities remain disabled until reviewed executors are added; action audit history remains open.
 - [ ] No computer-control, screen, audio, or accessibility action execution in this release unless separately reviewed and explicitly approved.
 - [ ] Recoverable offline errors, interrupted downloads, app suspension, and interrupted generations.
 
