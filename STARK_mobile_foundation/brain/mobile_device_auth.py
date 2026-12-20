@@ -84,8 +84,8 @@ def mobile_session_payload(client_data: dict[str, Any]) -> dict[str, Any]:
 def _validate_inputs(
     credential: bytes, device_id: str, nonce: str, session_id: str
 ) -> None:
-    if not isinstance(credential, bytes) or len(credential) < _MIN_CREDENTIAL_BYTES:
-        raise ValueError("mobile credential must contain at least 256 bits")
+    if not isinstance(credential, bytes) or len(credential) != _MIN_CREDENTIAL_BYTES:
+        raise ValueError("mobile credential must contain exactly 256 bits (32 bytes)")
     if not _valid_identifier(device_id, _DEVICE_ID):
         raise ValueError("invalid mobile device identifier")
     if not _valid_identifier(nonce, _NONCE):
