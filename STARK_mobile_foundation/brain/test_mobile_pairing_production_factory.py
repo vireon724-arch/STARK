@@ -20,6 +20,32 @@ class TestOnlyKeyStore:
 
 
 class ProductionPairingFactoryTests(unittest.TestCase):
+    def test_key_rotation_reencrypts_credentials_before_retirement(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = os.path.join(directory, "pairing.sqlite3")
+            store = TestOnlyKeyStore()
+            with patch("mobile_pairing_keystore.PlatformPairingKeyStore", return_value=store):
+                authority = PersistentMobilePairingAuthority.from_platform_keystore(path)
+                old_id = store.active_key_id()
+                ticket = authority.create_pairing_ticket()
+                authority.request_pairing(ticket, "STARK iPad", "ipad_rotation_test")
+                request = authority.list_pending_pairings()[0]
+                authority.approve_pairing_request(request["request_id"], "ipad_rotation_test")
+                with self.assertRaises(Exception):
+                    authority.retire_encryption_key(old_id)
+
+                new_id = authority.rotate_encryption_key()
+                self.assertNotEqual(new_id, old_id)
+                authority.retire_encryption_key(old_id)
+                self.assertIsNone(store.get_key(old_id))
+
+                device_id, credential = authority.take_approved_credential(
+                    ticket, expected_device_id="ipad_rotation_test"
+                )
+                self.assertEqual(device_id, "ipad_rotation_test")
+                self.assertEqual(len(credential), 32)
+                authority.close()
+
     def test_factory_encrypts_credentials_with_aead_and_reopens_them(self):
         with tempfile.TemporaryDirectory() as directory:
             path = os.path.join(directory, "pairing.sqlite3")
