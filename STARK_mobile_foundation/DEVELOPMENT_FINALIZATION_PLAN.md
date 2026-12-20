@@ -5,7 +5,7 @@ This document is the acceptance ledger for the agreed iPad-first final developme
 ## 1. On-device Local AI Brain
 
 - [ ] Model download and installation with integrity verification, storage checks, recoverable failures, and user-visible progress.
-- [ ] Model lifecycle controls: load, unload, reload, and safe handling when the app becomes inactive or memory is constrained.
+- [x] Model lifecycle controls: load, manual unload, and reload without another download are implemented. Automatic memory-pressure/background recovery remains open.
 - [ ] Offline inference path with no implicit network or cloud fallback.
 - [ ] Conversation context limits and predictable handling of long prompts.
 - [ ] Device-only verification on the target iPad: first download, airplane-mode response, response latency, peak memory, thermal behavior, battery impact, and repeated load/unload.
@@ -20,7 +20,7 @@ This document is the acceptance ledger for the agreed iPad-first final developme
 
 ## 3. Complete STARK Assistant
 
-- [ ] Durable, local-first chat history with bounded context and clear/delete controls.
+- [x] Durable, local-first chat history with bounded storage, device-only Application Support storage, and clear/delete control is implemented. Context-window budgeting and regression verification remain open.
 - [ ] Explicit local-versus-remote provider selection; remote use must be opt-in and disclose when data leaves the iPad.
 - [ ] Permission broker for tools: deny by default, least privilege, user confirmation for consequential actions, and auditable outcomes.
 - [ ] No computer-control, screen, audio, or accessibility action execution in this release unless separately reviewed and explicitly approved.
