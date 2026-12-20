@@ -83,3 +83,14 @@ The iOS app remains dry-run-only. Remote WSS/LAN connection, pairing UI, credent
 - CI coverage now includes Swift/Python proof interoperability, full client challenge-response sequencing, unpaired-device rejection, and host approval/rejection tests.
 
 **Important limitation:** the host authority is still in-memory and has no network pairing-request endpoint, operator UI, persistent encrypted device registry, or secure one-time credential transfer to the iPad. The iOS app cannot self-pair yet; a credential must already be provisioned into its Keychain by a future reviewed pairing flow. The route dispatcher is still not installed into a deployed host process. Therefore this milestone implements the client authentication handshake and host approval primitives, not an end-to-end deployable pairing product. Keep public WSS/LAN disabled.
+
+
+## Persistent host registry foundation (2026-12-20)
+
+- Added `brain/persistent_mobile_pairing.py`, a SQLite-backed implementation of the pairing-authority contract. Pairing tickets are stored only as SHA-256 digests; approval/rejection and one-time credential retrieval use transactional updates; challenges are stored as nonce hashes and consumed exactly once; revocation and pending requests survive process restart.
+- Device credentials are encrypted before entering SQLite. The class requires caller-supplied `encrypt(plaintext, associated_data)` and `decrypt(ciphertext, associated_data)` callbacks; associated data binds ciphertext to the device ID and schema version. It deliberately refuses to invent or persist a master key.
+- **Security gate:** this is a persistence core, not yet a deployable encrypted registry. The host must provide a reviewed AEAD implementation backed by an OS keychain/KMS/HSM, including key creation, access control, rotation, backup/recovery, and migration. The tests use a clearly marked test-only authenticated envelope and do not establish production cryptographic suitability.
+- SQLite is configured with foreign keys, WAL, full synchronous commits, busy timeout, and `BEGIN IMMEDIATE` around state transitions. CI tests restart persistence, single-use credential retrieval, expiry, rejection, revocation, and fail-closed decryption.
+- The authorizer now accepts either the in-memory test authority or the persistent implementation through the same interface. The gateway still requires an explicitly constructed authority and is not automatically deployed.
+
+**Not yet implemented:** host operator UI/API, device pairing request transport, secure one-time credential delivery to iPad, platform-backed AEAD/key management, TLS/WSS deployment, rate limits, and end-to-end provisioning. Do not enable remote WSS or copy credentials manually into logs, chat, URLs, or source control.
