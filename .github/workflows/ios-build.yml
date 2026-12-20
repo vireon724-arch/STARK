@@ -19,6 +19,14 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
+        with:
+          submodules: true
+
+      - name: Verify pinned Freefall source checkout
+        run: |
+          test "$(git -C vendor/freefall rev-parse HEAD)" = "67d375713405aab12cea4bc5eadab121d822af71"
+          test -f vendor/freefall/src/freefall/server/__init__.py
+          test -f vendor/freefall/src/freefall/server/session.py
 
       - name: Run restricted mobile-device authentication tests
         run: |
