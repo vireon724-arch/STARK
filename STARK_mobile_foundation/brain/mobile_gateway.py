@@ -10,6 +10,8 @@ import asyncio
 import json
 import re
 import ipaddress
+import time
+from collections import deque
 from dataclasses import dataclass
 from typing import Any, Callable
 
@@ -45,6 +47,48 @@ class _ActiveMobileSession:
     device_id: str
     websocket: Any
     session: Any
+
+
+class _ConnectionRateLimiter:
+    def __init__(self, *, max_active_per_ip: int = 8, max_attempts_per_minute: int = 30):
+        self._max_active = max_active_per_ip
+        self._max_attempts = max_attempts_per_minute
+        self._active: dict[str, int] = {}
+        self._attempts: dict[str, deque[float]] = {}
+        self._lock = asyncio.Lock()
+
+    @staticmethod
+    def _ip(websocket: Any) -> str | None:
+        remote = getattr(websocket, "remote_address", None)
+        if not isinstance(remote, tuple) or not remote:
+            return None
+        try:
+            return str(ipaddress.ip_address(remote[0]))
+        except ValueError:
+            return None
+
+    async def acquire(self, websocket: Any) -> str | None:
+        ip = self._ip(websocket)
+        if ip is None:
+            return None
+        now = time.monotonic()
+        async with self._lock:
+            events = self._attempts.setdefault(ip, deque())
+            while events and now - events[0] >= 60.0:
+                events.popleft()
+            if self._active.get(ip, 0) >= self._max_active or len(events) >= self._max_attempts:
+                return None
+            events.append(now)
+            self._active[ip] = self._active.get(ip, 0) + 1
+            return ip
+
+    async def release(self, ip: str) -> None:
+        async with self._lock:
+            active = self._active.get(ip, 0)
+            if active <= 1:
+                self._active.pop(ip, None)
+            else:
+                self._active[ip] = active - 1
 
 
 class MobileGateway:
@@ -247,16 +291,25 @@ def make_websocket_router(
     enrollment_gateway: Any | None = None,
 ) -> Callable[[Any], Any]:
     """Preserve desktop routing; mobile/admin routes are opt-in and fail closed."""
+    limiter = _ConnectionRateLimiter()
+
     async def route(websocket: Any) -> None:
-        path = getattr(getattr(websocket, "request", None), "path", None)
-        if path == "/v1/session":
-            await hub.websocket(websocket)
-        elif path == _ROUTE and gateway is not None:
-            await gateway(websocket)
-        elif path == "/v1/mobile-admin" and admin_gateway is not None:
-            await admin_gateway(websocket)
-        elif path == "/v1/mobile-pairing" and enrollment_gateway is not None:
-            await enrollment_gateway(websocket)
-        else:
-            await websocket.close(1008, "route unavailable")
+        ip = await limiter.acquire(websocket)
+        if ip is None:
+            await websocket.close(1013, "connection rate limit")
+            return
+        try:
+            path = getattr(getattr(websocket, "request", None), "path", None)
+            if path == "/v1/session":
+                await hub.websocket(websocket)
+            elif path == _ROUTE and gateway is not None:
+                await gateway(websocket)
+            elif path == "/v1/mobile-admin" and admin_gateway is not None:
+                await admin_gateway(websocket)
+            elif path == "/v1/mobile-pairing" and enrollment_gateway is not None:
+                await enrollment_gateway(websocket)
+            else:
+                await websocket.close(1008, "route unavailable")
+        finally:
+            await limiter.release(ip)
     return route
