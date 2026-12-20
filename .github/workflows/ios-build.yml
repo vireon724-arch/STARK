@@ -116,12 +116,12 @@ jobs:
 
       - name: Build iOS device Release app
         run: |
-          xcodebuild \\
-            -project STARK_mobile_foundation/mobile/ios/STARK.xcodeproj \\
-            -scheme STARK \\
-            -configuration Release \\
-            -sdk iphoneos \\
-            -destination 'generic/platform=iOS' \\
+          xcodebuild \
+            -project STARK_mobile_foundation/mobile/ios/STARK.xcodeproj \
+            -scheme STARK \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
             CODE_SIGNING_ALLOWED=NO
 
 # Persistent pairing registry CI verification checkpoint.
