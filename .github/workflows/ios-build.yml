@@ -26,6 +26,17 @@ jobs:
             -o /tmp/stark-endpoint-tests
           /tmp/stark-endpoint-tests
 
+      - name: Run BrainConnection transport integration tests
+        run: |
+          swiftc \
+            STARK_mobile_foundation/mobile/ios/STARK/Sources/BrainEndpoint.swift \
+            STARK_mobile_foundation/mobile/ios/STARK/Sources/BrainConnectionLifecycle.swift \
+            STARK_mobile_foundation/mobile/ios/STARK/Sources/BrainSocket.swift \
+            STARK_mobile_foundation/mobile/ios/STARK/Sources/BrainConnection.swift \
+            STARK_mobile_foundation/mobile/ios/Tests/BrainConnectionIntegrationTests.swift \
+            -o /tmp/stark-connection-integration-tests
+          /tmp/stark-connection-integration-tests
+
       - name: Run BrainConnection lifecycle tests
         run: |
           swiftc \
