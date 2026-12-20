@@ -18,6 +18,22 @@ class TestOnlyKeyStore:
     def get_key(self, key_id):
         return self.keys.get(key_id)
 
+    def rotate(self):
+        new_id = "key-" + str(len(self.keys) + 1)
+        self.keys[new_id] = bytes([len(self.keys) + 65]) * 32
+        self.active = new_id
+        return new_id
+
+    def activate(self, key_id):
+        if key_id not in self.keys:
+            raise KeyError(key_id)
+        self.active = key_id
+
+    def retire(self, key_id):
+        if key_id == self.active:
+            raise ValueError("cannot retire active key")
+        self.keys.pop(key_id, None)
+
 
 class ProductionPairingFactoryTests(unittest.TestCase):
     def test_key_rotation_reencrypts_credentials_before_retirement(self):
