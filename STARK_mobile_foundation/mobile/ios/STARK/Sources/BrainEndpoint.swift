@@ -1,4 +1,5 @@
 import Foundation
+import CoreFoundation
 
 enum BrainEndpoint {
     static func validate(_ rawValue: String) throws -> URL {
@@ -37,36 +38,70 @@ enum BrainEndpoint {
     }
 }
 
-/// Small, side-effect-free decoder shared by the live receive loop and CI tests.
+/// Envelope-level validation for the Freefall v1 JSON wire contract.
+/// Payload-specific validation remains in each event handler.
 struct BrainEnvelope {
     let type: String
+    let id: String
+    let timestamp: Double
     let data: [String: Any]
     let session: String?
+
+    private static let allowedTypes: Set<String> = [
+        "session.create", "input.text.append", "input.audio.end",
+        "computer.command.results", "computer.input.nack",
+        "task.activate", "task.dismiss", "task.finish", "confirm.reply",
+        "client.state", "media.frame.meta", "live.start", "live.stop",
+        "ax.result", "ax.elements", "memory.set", "answer.insert",
+        "draw.event", "routines.set", "session.created",
+        "computer.label.updated", "computer.commands",
+        "computer.safety.started", "computer.safety.finished",
+        "confirm.request", "ink.draw", "say", "task.updated",
+        "clock.report", "error", "live.state", "live.transcript",
+        "live.activity", "ax.query"
+    ]
 
     static func decode(_ bytes: Data) -> BrainEnvelope? {
         guard
             let object = try? JSONSerialization.jsonObject(with: bytes) as? [String: Any],
+            Set(object.keys).isSubset(of: ["type", "id", "session", "ts", "data"]),
             let type = object["type"] as? String,
+            allowedTypes.contains(type),
+            let id = object["id"] as? String,
+            !id.isEmpty,
+            id.lengthOfBytes(using: .utf8) <= 128,
+            let timestampNumber = object["ts"] as? NSNumber,
+            CFGetTypeID(timestampNumber) != CFBooleanGetTypeID(),
+            timestampNumber.doubleValue.isFinite,
+            timestampNumber.doubleValue >= 0,
+            object.keys.contains("session"),
             let payload = object["data"] as? [String: Any]
         else {
             return nil
         }
 
         let session: String?
-        if let rawSession = object["session"] {
+        if let rawSession = object["session"] as? String {
             guard
-                let value = rawSession as? String,
-                !value.isEmpty,
-                value.lengthOfBytes(using: .utf8) <= 256
+                !rawSession.isEmpty,
+                rawSession.lengthOfBytes(using: .utf8) <= 128
             else {
                 return nil
             }
-            session = value
-        } else {
+            session = rawSession
+        } else if object["session"] is NSNull {
             session = nil
+        } else {
+            return nil
         }
 
-        return BrainEnvelope(type: type, data: payload, session: session)
+        return BrainEnvelope(
+            type: type,
+            id: id,
+            timestamp: timestampNumber.doubleValue,
+            data: payload,
+            session: session
+        )
     }
 }
 
