@@ -28,12 +28,14 @@ jobs:
           test -f vendor/freefall/src/freefall/server/__init__.py
           test -f vendor/freefall/src/freefall/server/session.py
 
-      - name: Install pinned Python cryptography dependency
-        run: python3 -m pip install --disable-pip-version-check cryptography==51.0.1 pyobjc-framework-Security==13.1
+      - name: Create isolated Python environment and install pinned crypto dependencies
+        run: |
+          python3 -m venv "$RUNNER_TEMP/stark-python"
+          "$RUNNER_TEMP/stark-python/bin/python" -m pip install --disable-pip-version-check cryptography==51.0.1 pyobjc-framework-Security==13.1
 
       - name: Run restricted mobile-device authentication tests
         run: |
-          python3 -m unittest discover \
+          "$RUNNER_TEMP/stark-python/bin/python" -m unittest discover \
             -s STARK_mobile_foundation/brain \
             -p 'test_*.py' \
             -v
