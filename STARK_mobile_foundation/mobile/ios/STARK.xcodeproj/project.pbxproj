@@ -16,6 +16,7 @@
 		A10000000000000000000010 /* BrainMobileAuth.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000010 /* BrainMobileAuth.swift */; };
 		A10000000000000000000011 /* LocalBrainRuntime.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000011 /* LocalBrainRuntime.swift */; };
 		A10000000000000000000012 /* LlamaSwift in Frameworks */ = {isa = PBXBuildFile; productRef = AB0000000000000000000001 /* LlamaSwift */; };
+		A10000000000000000000013 /* LocalChatHistoryStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000012 /* LocalChatHistoryStore.swift */; };
 /* End PBXBuildFile section */
 /* Begin PBXFileReference section */
 		A20000000000000000000001 /* STARKApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = STARKApp.swift; sourceTree = "<group>"; };
@@ -29,10 +30,11 @@
 		A20000000000000000000010 /* BrainMobileAuth.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BrainMobileAuth.swift; sourceTree = "<group>"; };
 		A20000000000000000000005 /* STARK.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = STARK.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		A20000000000000000000011 /* LocalBrainRuntime.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalBrainRuntime.swift; sourceTree = "<group>"; };
+		A20000000000000000000012 /* LocalChatHistoryStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalChatHistoryStore.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 /* Begin PBXGroup section */
 		A30000000000000000000001 = {isa = PBXGroup; children = (A30000000000000000000002 /* Sources */, A30000000000000000000003 /* Products */,); sourceTree = "<group>"; };
-		A30000000000000000000002 /* Sources */ = {isa = PBXGroup; path = STARK/Sources; sourceTree = "<group>"; children = (A20000000000000000000001, A20000000000000000000002, A20000000000000000000003, A20000000000000000000004, A20000000000000000000006, A20000000000000000000007, A20000000000000000000008, A20000000000000000000009, A20000000000000000000010, A20000000000000000000011,); };
+		A30000000000000000000002 /* Sources */ = {isa = PBXGroup; path = STARK/Sources; sourceTree = "<group>"; children = (A20000000000000000000001, A20000000000000000000002, A20000000000000000000003, A20000000000000000000004, A20000000000000000000006, A20000000000000000000007, A20000000000000000000008, A20000000000000000000009, A20000000000000000000010, A20000000000000000000011, A20000000000000000000012,); };
 		A30000000000000000000003 /* Products */ = {isa = PBXGroup; name = Products; sourceTree = "<group>"; children = (A20000000000000000000005,); };
 /* End PBXGroup section */
 /* Begin PBXNativeTarget section */
@@ -42,7 +44,7 @@
 		A70000000000000000000001 /* Project object */ = {isa = PBXProject; attributes = {BuildIndependentTargetsInParallel = 1; LastUpgradeCheck = 1600; TargetAttributes = {A40000000000000000000001 = {CreatedOnToolsVersion = 16.0; }; }; }; buildConfigurationList = A50000000000000000000002; compatibilityVersion = "Xcode 14.0"; developmentRegion = en; hasScannedForEncodings = 0; knownRegions = (en, Base,); mainGroup = A30000000000000000000001; productRefGroup = A30000000000000000000003; projectDirPath = ""; projectRoot = ""; targets = (A40000000000000000000001,); packageReferences = (BC0000000000000000000001 /* llama.swift */,); };
 /* End PBXProject section */
 /* Begin PBXFrameworksBuildPhase section */
-		A60000000000000000000001 /* Sources */ = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (A10000000000000000000001, A10000000000000000000002, A10000000000000000000003, A10000000000000000000004, A10000000000000000000006, A10000000000000000000007, A10000000000000000000009, A10000000000000000000010, A10000000000000000000011,); runOnlyForDeploymentPostprocessing = 0; };
+		A60000000000000000000001 /* Sources */ = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (A10000000000000000000001, A10000000000000000000002, A10000000000000000000003, A10000000000000000000004, A10000000000000000000006, A10000000000000000000007, A10000000000000000000009, A10000000000000000000010, A10000000000000000000011, A10000000000000000000013,); runOnlyForDeploymentPostprocessing = 0; };
 		A60000000000000000000002 /* Frameworks */ = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (A10000000000000000000012 /* LlamaSwift in Frameworks */,); runOnlyForDeploymentPostprocessing = 0; };
 		A60000000000000000000003 /* Resources */ = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
 /* End PBXFrameworksBuildPhase section */
