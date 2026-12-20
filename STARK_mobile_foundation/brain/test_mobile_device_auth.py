@@ -79,6 +79,9 @@ class MobileDeviceAuthTests(unittest.TestCase):
             "target_app": "UntrustedApp",
             "capabilities": ["screen", "computer.input", "routines"],
             "app_notes": True,
+            "owner_nonce": "c" * 64,
+            "owner_proof": "desktop-owner-proof",
+            "owner_token": "legacy-raw-token",
         }
         result = mobile_session_payload(supplied)
         self.assertEqual(result["mode"], "dry-run")
@@ -89,6 +92,9 @@ class MobileDeviceAuthTests(unittest.TestCase):
         self.assertNotIn("target_app", result)
         self.assertEqual(result["capabilities"], [])
         self.assertIs(result["app_notes"], False)
+        self.assertNotIn("owner_nonce", result)
+        self.assertNotIn("owner_proof", result)
+        self.assertNotIn("owner_token", result)
         self.assertEqual(supplied["mode"], "drive")  # input is not mutated
 
     def test_rejects_non_dictionary_payload(self):
