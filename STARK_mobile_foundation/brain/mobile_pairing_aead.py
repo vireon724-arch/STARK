@@ -80,6 +80,27 @@ class AES256GCMEnvelope:
         ciphertext = AESGCM(key).encrypt(nonce, plaintext, self._aad(associated_data))
         return _MAGIC + bytes((_VERSION, len(key_id))) + key_id + nonce + ciphertext
 
+    @staticmethod
+    def key_id_from_envelope(envelope: bytes) -> str:
+        if (
+            not isinstance(envelope, bytes)
+            or len(envelope) < _FIXED_HEADER_BYTES + 1 + _TAG_BYTES
+            or envelope[:4] != _MAGIC
+            or envelope[4] != _VERSION
+        ):
+            raise MobilePairingAEADError("invalid pairing credential envelope")
+        key_id_length = envelope[5]
+        key_id_end = 6 + key_id_length
+        if (
+            not 1 <= key_id_length <= _MAX_KEY_ID_BYTES
+            or len(envelope) < key_id_end + _NONCE_BYTES + _TAG_BYTES
+        ):
+            raise MobilePairingAEADError("invalid pairing key identifier")
+        key_id_bytes = envelope[6:key_id_end]
+        if not _KEY_ID_RE.fullmatch(key_id_bytes):
+            raise MobilePairingAEADError("invalid pairing key identifier")
+        return key_id_bytes.decode("ascii")
+
     def decrypt(self, envelope: bytes, associated_data: bytes) -> bytes:
         if not isinstance(envelope, bytes) or len(envelope) < _FIXED_HEADER_BYTES + 1 + _TAG_BYTES:
             raise MobilePairingAEADError("invalid pairing credential envelope")
