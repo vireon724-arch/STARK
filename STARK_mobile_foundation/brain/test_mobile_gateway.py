@@ -226,6 +226,7 @@ class MobileGatewayTests(unittest.IsolatedAsyncioTestCase):
             [msg("auth.start", {"device_id": self.device_id, "session_id": session_id})],
             on_challenge=self.proof_reply(session_id),
         )
+        ws.gateway = self.gateway
         task = asyncio.create_task(self.gateway(ws))
         await entered.wait()
         await self.gateway.revoke_device(self.device_id)
