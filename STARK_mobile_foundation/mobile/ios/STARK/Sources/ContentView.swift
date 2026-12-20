@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 struct ContentView: View {
     @Environment(\.scenePhase) private var scenePhase
@@ -46,8 +47,11 @@ struct ContentView: View {
             }
             .onChange(of: scenePhase) { _, phase in
                 if phase == .background {
-                    Task { await brain.unloadLocalBrain() }
+                    Task { await brain.handleMemoryPressureOrBackgrounding() }
                 }
+            }
+            .onReceive(NotificationCenter.default.publisher(for: UIApplication.didReceiveMemoryWarningNotification)) { _ in
+                Task { await brain.handleMemoryPressureOrBackgrounding() }
             }
         }
     }
