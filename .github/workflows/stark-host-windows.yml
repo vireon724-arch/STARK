@@ -1,0 +1,31 @@
+name: STARK Windows pairing keystore acceptance
+
+on:
+  push:
+    paths:
+      - "STARK_mobile_foundation/brain/**"
+      - ".github/workflows/stark-host-windows.yml"
+  pull_request:
+    paths:
+      - "STARK_mobile_foundation/brain/**"
+      - ".github/workflows/stark-host-windows.yml"
+  workflow_dispatch:
+
+jobs:
+  windows-credential-manager:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install pinned host crypto and Windows keystore dependencies
+        run: python -m pip install --disable-pip-version-check cryptography==51.0.1 pywin32==310
+      - name: Compile host pairing modules
+        run: python -m compileall -q STARK_mobile_foundation/brain
+      - name: Exercise real Windows Credential Manager and AES-GCM lifecycle
+        shell: pwsh
+        run: |
+          $env:PYTHONPATH = "STARK_mobile_foundation/brain"
+          python -m unittest -v test_mobile_pairing_windows_keystore.py
