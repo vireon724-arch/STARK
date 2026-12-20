@@ -9,7 +9,7 @@ from mobile_pairing_aead import AES256GCMEnvelope
 from mobile_gateway import _ActiveMobileSession
 from owner_pairing_admin import OwnerPairingAdmin
 from persistent_mobile_pairing import PersistentMobilePairingAuthority
-from stark_pairing_host import build_pairing_components
+from stark_pairing_host import PairingDatabaseLock, build_pairing_components
 
 
 OWNER_TOKEN = "owner-token-for-host-integration-tests-0123456789"
@@ -100,6 +100,19 @@ class StarkPairingHostTests(unittest.IsolatedAsyncioTestCase):
     async def asyncTearDown(self):
         self.authority.close()
         self.tmp.cleanup()
+
+    async def test_database_lock_prevents_two_host_instances(self):
+        path = os.path.join(self.tmp.name, "pairing.lock")
+        first = PairingDatabaseLock(path)
+        second = PairingDatabaseLock(path)
+        first.acquire()
+        try:
+            with self.assertRaises(RuntimeError):
+                second.acquire()
+        finally:
+            first.close()
+        second.acquire()
+        second.close()
 
     async def test_owner_approval_and_one_time_enrollment_are_wired_end_to_end(self):
         ticket_socket = AdminWebSocket("ticket.create", {"action": "ticket.create"})
