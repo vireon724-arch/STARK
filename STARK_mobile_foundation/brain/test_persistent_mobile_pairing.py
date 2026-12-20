@@ -162,6 +162,32 @@ class PersistentMobilePairingTests(unittest.TestCase):
             self.authority.verify_challenge(device_id, "session_expired", nonce, proof)
         )
 
+    def test_concurrent_challenge_verification_succeeds_exactly_once(self):
+        _, (device_id, credential) = self.pair()
+        session_id = "session_concurrent_verify"
+        nonce = self.authority.issue_challenge(device_id, session_id)
+        proof = make_mobile_device_proof(credential, device_id, nonce, session_id)
+
+        def verify():
+            return self.authority.verify_challenge(device_id, session_id, nonce, proof)
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            results = list(pool.map(lambda _: verify(), range(2)))
+        self.assertEqual(results.count(True), 1)
+        self.assertEqual(results.count(False), 1)
+
+    def test_wrong_session_does_not_consume_another_sessions_challenge(self):
+        _, (device_id, credential) = self.pair()
+        session_id = "session_bound"
+        nonce = self.authority.issue_challenge(device_id, session_id)
+        proof = make_mobile_device_proof(credential, device_id, nonce, session_id)
+        self.assertFalse(
+            self.authority.verify_challenge(device_id, "different_session", nonce, proof)
+        )
+        self.assertTrue(
+            self.authority.verify_challenge(device_id, session_id, nonce, proof)
+        )
+
     def test_ciphertext_authentication_failure_rejects_credential(self):
         _, (device_id, credential) = self.pair()
         with sqlite3.connect(self.path) as db:
