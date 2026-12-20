@@ -1,4 +1,5 @@
 import hashlib
+from concurrent.futures import ThreadPoolExecutor
 import hmac
 import os
 import sqlite3
@@ -88,6 +89,20 @@ class PersistentMobilePairingTests(unittest.TestCase):
         ticket, (device_id, credential) = self.pair()
         with self.assertRaises(PersistentPairingError):
             self.authority.take_approved_credential(ticket)
+
+    def test_concurrent_credential_redemption_succeeds_exactly_once(self):
+        ticket, expected = self.pair()
+
+        def redeem():
+            try:
+                return self.authority.take_approved_credential(ticket)
+            except PersistentPairingError:
+                return None
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            results = list(pool.map(lambda _: redeem(), range(2)))
+        successful = [item for item in results if item is not None]
+        self.assertEqual(successful, [expected])
 
     def test_rejection_and_expiry_fail_closed(self):
         ticket = self.authority.create_pairing_ticket()
