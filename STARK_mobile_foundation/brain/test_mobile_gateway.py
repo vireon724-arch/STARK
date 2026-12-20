@@ -40,6 +40,8 @@ class FakeWebSocket:
         self.close_info = None
 
     async def recv(self):
+        if not self.incoming:
+            raise StopAsyncIteration
         return self.incoming.pop(0)
 
     async def send(self, value):
