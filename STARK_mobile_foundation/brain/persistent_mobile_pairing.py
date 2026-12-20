@@ -115,13 +115,70 @@ class PersistentMobilePairingAuthority:
         from mobile_pairing_aead import AES256GCMEnvelope
         from mobile_pairing_keystore import PlatformPairingKeyStore
 
-        provider = AES256GCMEnvelope(PlatformPairingKeyStore())
-        return cls(
+        key_store = PlatformPairingKeyStore()
+        provider = AES256GCMEnvelope(key_store)
+        authority = cls(
             database_path,
             encrypt=provider.encrypt,
             decrypt=provider.decrypt,
             **kwargs,
         )
+        authority._platform_key_store = key_store
+        authority._aead_provider = provider
+        return authority
+
+    def rotate_encryption_key(self) -> str:
+        """Rotate the OS-keystore key and re-encrypt every active device credential."""
+        if self._platform_key_store is None or self._aead_provider is None:
+            raise PersistentPairingError("production OS key store is not configured")
+        new_key_id = self._platform_key_store.rotate()
+        with self._lock:
+            try:
+                self._db.execute("BEGIN IMMEDIATE")
+                rows = self._db.execute(
+                    "SELECT device_id,credential_ciphertext FROM mobile_devices WHERE revoked=0"
+                ).fetchall()
+                for row in rows:
+                    device_id = row["device_id"]
+                    plaintext = self._decrypt(
+                        bytes(row["credential_ciphertext"]), self._aad(device_id)
+                    )
+                    if not isinstance(plaintext, bytes) or len(plaintext) != 32:
+                        raise PersistentPairingError("credential decryption failed during key rotation")
+                    ciphertext = self._encrypt(plaintext, self._aad(device_id))
+                    if not isinstance(ciphertext, bytes) or len(ciphertext) < 16:
+                        raise PersistentPairingError("credential encryption failed during key rotation")
+                    self._db.execute(
+                        "UPDATE mobile_devices SET credential_ciphertext=? WHERE device_id=? AND revoked=0",
+                        (ciphertext, device_id),
+                    )
+                self._db.commit()
+                return new_key_id
+            except Exception:
+                self._db.rollback()
+                # The previous key is deliberately retained. A failed migration
+                # leaves old ciphertext decryptable and the new key active.
+                raise
+
+    def retire_encryption_key(self, key_id: str) -> None:
+        """Retire a non-active key only after no active credential uses it."""
+        if self._platform_key_store is None or self._aead_provider is None:
+            raise PersistentPairingError("production OS key store is not configured")
+        if not isinstance(key_id, str) or not key_id:
+            raise PersistentPairingError("invalid pairing key identifier")
+        with self._lock:
+            if key_id == self._platform_key_store.active_key_id():
+                raise PersistentPairingError("cannot retire the active pairing key")
+            rows = self._db.execute(
+                "SELECT credential_ciphertext FROM mobile_devices WHERE revoked=0"
+            ).fetchall()
+            for row in rows:
+                stored_key_id = self._aead_provider.key_id_from_envelope(
+                    bytes(row["credential_ciphertext"])
+                )
+                if stored_key_id == key_id:
+                    raise PersistentPairingError("pairing key is still used by an active device")
+            self._platform_key_store.retire(key_id)
 
     @staticmethod
     def _ticket_hash(ticket: str) -> str:
@@ -408,8 +465,8 @@ class PersistentMobilePairingAuthority:
             try:
                 self._db.execute("BEGIN IMMEDIATE")
                 cur = self._db.execute(
-                    "UPDATE mobile_devices SET revoked=1 WHERE device_id=? AND revoked=0",
-                    (device_id,),
+                    "UPDATE mobile_devices SET revoked=1,credential_ciphertext=? WHERE device_id=? AND revoked=0",
+                    (b"", device_id),
                 )
                 if cur.rowcount != 1:
                     raise PersistentPairingError("unknown device")
