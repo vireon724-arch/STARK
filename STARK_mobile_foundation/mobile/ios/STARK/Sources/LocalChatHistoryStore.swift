@@ -53,7 +53,7 @@ enum LocalChatHistoryStore {
         }
         try data.write(to: url, options: .atomic)
         #if os(iOS)
-        try? FileManager.default.setAttributes(
+        try FileManager.default.setAttributes(
             [.protectionKey: FileProtectionType.complete],
             ofItemAtPath: url.path
         )
@@ -80,7 +80,7 @@ enum LocalChatHistoryStore {
             withIntermediateDirectories: true
         )
         #if os(iOS)
-        try? FileManager.default.setAttributes(
+        try FileManager.default.setAttributes(
             [.protectionKey: FileProtectionType.complete],
             ofItemAtPath: directory.path
         )
@@ -88,7 +88,7 @@ enum LocalChatHistoryStore {
         var values = URLResourceValues()
         values.isExcludedFromBackup = true
         var mutableDirectory = directory
-        try? mutableDirectory.setResourceValues(values)
+        try mutableDirectory.setResourceValues(values)
         return directory.appendingPathComponent("ChatHistory.json")
     }
 }
