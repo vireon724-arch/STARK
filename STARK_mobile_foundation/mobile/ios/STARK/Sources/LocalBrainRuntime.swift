@@ -294,6 +294,7 @@ final class LocalBrainService: ObservableObject {
     @Published private(set) var status = "Local model not installed"
 
     private let engine = LocalLlamaEngine()
+    private var shouldUnloadAfterGeneration = false
 
     func prepareLocalBrain() async {
         guard !isPreparing, !isReady else { return }
@@ -312,6 +313,22 @@ final class LocalBrainService: ObservableObject {
             status = error.localizedDescription
             append(.system, status)
         }
+    }
+
+    /// Responds to iPadOS memory pressure or app suspension. If inference is active,
+    /// defer unloading until the current generation exits rather than freeing llama.cpp
+    /// memory while it is in use.
+    func handleMemoryPressureOrBackgrounding() async {
+        if isPreparing {
+            status = "iPadOS requested memory relief; model setup is still active."
+            return
+        }
+        if isGenerating {
+            shouldUnloadAfterGeneration = true
+            status = "Memory relief requested; STARK will unload the model after this reply."
+            return
+        }
+        await unloadLocalBrain()
     }
 
     /// Unloads the in-memory model without deleting the verified on-device model file.
@@ -334,7 +351,12 @@ final class LocalBrainService: ObservableObject {
         status = "Thinking locally…"
         defer {
             isGenerating = false
-            status = "Offline Brain ready"
+            if shouldUnloadAfterGeneration {
+                shouldUnloadAfterGeneration = false
+                Task { await self.unloadLocalBrain() }
+            } else {
+                status = "Offline Brain ready"
+            }
         }
 
         let historyCandidates = lines.suffix(8).compactMap { line -> String? in
