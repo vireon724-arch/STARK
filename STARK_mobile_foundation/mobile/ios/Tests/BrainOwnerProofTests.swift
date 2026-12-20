@@ -4,6 +4,7 @@ import Foundation
 struct BrainOwnerProofTests {
     static func main() throws {
         try testFreefallCompatibilityVectors()
+        try testPurposeBoundPairingAdminProof()
         try testMobileDeviceProofVector()
         try testNonceGeneration()
         testRejectsInvalidInputs()
@@ -28,6 +29,38 @@ struct BrainOwnerProofTests {
         expect(
             !BrainOwnerProof.verifyBrainProof(appProof!, token: token, nonce: nonce),
             "An app-role proof must never be accepted as a Brain-role proof."
+        )
+    }
+
+    private static func testPurposeBoundPairingAdminProof() throws {
+        let token = "test-owner-token-" + String(repeating: "0", count: 32)
+        let nonce = String(repeating: "a", count: 64)
+        let action = "pairing.approve"
+        let resource = "requesthash123:ipad_01"
+        let proof = BrainOwnerProof.makePairingAdminProof(
+            token: token, nonce: nonce, action: action, resourceID: resource
+        )
+        expect(
+            proof == "d6de3f44f1ece5d9ca5450acae681e9a4f50db7b15d5057721bf0e03868bbdce",
+            "Owner pairing-admin proof does not match the Python compatibility vector."
+        )
+        expect(
+            BrainOwnerProof.makePairingAdminProof(
+                token: token, nonce: nonce, action: "pairing.reject", resourceID: resource
+            ) != proof,
+            "Owner admin proofs must be bound to the requested action."
+        )
+        expect(
+            BrainOwnerProof.makePairingAdminProof(
+                token: token, nonce: nonce, action: action, resourceID: "requesthash123:ipad_02"
+            ) != proof,
+            "Owner admin proofs must be bound to the exact resource."
+        )
+        expect(
+            BrainOwnerProof.makePairingAdminProof(
+                token: token, nonce: "short", action: action, resourceID: resource
+            ) == nil,
+            "Invalid owner admin challenges must be rejected."
         )
     }
 
