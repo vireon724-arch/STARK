@@ -359,12 +359,13 @@ final class LocalBrainService: ObservableObject {
         append(.user, clean)
         isGenerating = true
         status = "Thinking locally…"
+        var generationFailed = false
         defer {
             isGenerating = false
             if shouldUnloadAfterGeneration {
                 shouldUnloadAfterGeneration = false
                 Task { await self.unloadLocalBrain() }
-            } else {
+            } else if !generationFailed {
                 status = "Offline Brain ready"
             }
         }
@@ -399,6 +400,7 @@ final class LocalBrainService: ObservableObject {
             let answer = try await engine.generate(prompt: prompt)
             append(.assistant, answer.isEmpty ? "I couldn't generate a response. Please try again." : answer)
         } catch {
+            generationFailed = true
             status = error.localizedDescription
             append(.system, status)
         }
