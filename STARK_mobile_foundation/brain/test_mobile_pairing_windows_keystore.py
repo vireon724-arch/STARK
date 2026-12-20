@@ -17,18 +17,16 @@ class WindowsPairingKeyStoreAcceptanceTests(unittest.TestCase):
         self.service = "com.vireonlabs.stark.ci." + uuid.uuid4().hex
         self.store = PlatformPairingKeyStore(self.service)
         self.provider = AES256GCMEnvelope(self.store)
+        self.key_ids = []
 
     def tearDown(self):
-        active = self.store._read("active-key-id")
-        if active:
-            try:
-                active_id = active.decode("ascii")
-                self.store._delete("key-" + active_id)
-            finally:
-                self.store._delete("active-key-id")
+        for key_id in self.key_ids:
+            self.store._delete("key-" + key_id)
+        self.store._delete("active-key-id")
 
     def test_real_credential_manager_persistence_rotation_and_retirement(self):
         first_id = self.store.active_key_id()
+        self.key_ids.append(first_id)
         first_key = self.store.get_key(first_id)
         self.assertEqual(len(first_key), 32)
 
@@ -39,6 +37,7 @@ class WindowsPairingKeyStoreAcceptanceTests(unittest.TestCase):
         aad = b"stark/windows-keychain-acceptance/device-01"
         old_envelope = self.provider.encrypt(b"credential-v1", aad)
         second_id = self.store.rotate()
+        self.key_ids.append(second_id)
         self.assertNotEqual(second_id, first_id)
         self.assertEqual(self.provider.decrypt(old_envelope, aad), b"credential-v1")
 
