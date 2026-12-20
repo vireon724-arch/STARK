@@ -128,25 +128,3 @@ class MobileAdminGateway:
                 await websocket.close(1008, "owner administration rejected")
             except Exception:
                 pass
-
-
-def make_stark_websocket_router(
-    hub: Any,
-    mobile_gateway: Any | None = None,
-    admin_gateway: MobileAdminGateway | None = None,
-):
-    """Route desktop, mobile, and owner-admin traffic without role mixing."""
-    from mobile_gateway import _ROUTE as MOBILE_ROUTE
-
-    async def route(websocket: Any) -> None:
-        path = getattr(getattr(websocket, "request", None), "path", None)
-        if path == "/v1/session":
-            await hub.websocket(websocket)
-        elif path == MOBILE_ROUTE and mobile_gateway is not None:
-            await mobile_gateway(websocket)
-        elif path == _ROUTE and admin_gateway is not None:
-            await admin_gateway(websocket)
-        else:
-            await websocket.close(1008, "route unavailable")
-
-    return route
