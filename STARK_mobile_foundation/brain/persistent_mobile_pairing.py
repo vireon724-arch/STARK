@@ -264,10 +264,23 @@ class PersistentMobilePairingAuthority:
                 ).fetchone()
                 if row is None or row["device_id"] != device_id:
                     raise PersistentPairingError("pairing request is not pending, expired, or bound to this device")
-                self._db.execute(
-                    "INSERT INTO mobile_devices(device_id,credential_ciphertext,created_at) VALUES(?,?,?)",
-                    (device_id, ciphertext, self._clock()),
-                )
+                now = self._clock()
+                existing = self._db.execute(
+                    "SELECT revoked FROM mobile_devices WHERE device_id=?",
+                    (device_id,),
+                ).fetchone()
+                if existing is not None and not existing["revoked"]:
+                    raise PersistentPairingError("device is already paired")
+                if existing is None:
+                    self._db.execute(
+                        "INSERT INTO mobile_devices(device_id,credential_ciphertext,created_at) VALUES(?,?,?)",
+                        (device_id, ciphertext, now),
+                    )
+                else:
+                    self._db.execute(
+                        "UPDATE mobile_devices SET credential_ciphertext=?,revoked=0,created_at=? WHERE device_id=? AND revoked=1",
+                        (ciphertext, now, device_id),
+                    )
                 self._db.execute(
                     "UPDATE pairing_tickets SET state='approved',device_id=?,expires_at=? WHERE ticket_hash=?",
                     (device_id, self._clock() + _APPROVED_REDEMPTION_TTL_SECONDS, request_id),
