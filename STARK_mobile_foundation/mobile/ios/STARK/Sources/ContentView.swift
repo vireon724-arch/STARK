@@ -8,6 +8,7 @@ struct ContentView: View {
     @AppStorage("stark.hasSeenLocalOnboarding") private var hasSeenLocalOnboarding = false
     @State private var showOnboarding = false
     @State private var showPermissions = false
+    @State private var showClearConfirmation = false
 
     var body: some View {
         NavigationStack {
@@ -30,7 +31,7 @@ struct ContentView: View {
                     .sheet(isPresented: $showPermissions) {
                         ToolPermissionsView()
                     }
-                    Button("Clear") { brain.clearConversation() }
+                    Button("Clear") { showClearConfirmation = true }
                     if brain.isReady {
                         Button("Unload model") {
                             Task { await brain.unloadLocalBrain() }
@@ -41,6 +42,14 @@ struct ContentView: View {
             }
             .sheet(isPresented: $showOnboarding) {
                 onboarding
+            }
+            .alert("Clear this conversation?", isPresented: $showClearConfirmation) {
+                Button("Cancel", role: .cancel) {}
+                Button("Clear conversation", role: .destructive) {
+                    brain.clearConversation()
+                }
+            } message: {
+                Text("This permanently deletes the chat history stored by STARK on this iPad. The downloaded local model will remain installed.")
             }
             .onAppear {
                 showOnboarding = !hasSeenLocalOnboarding
@@ -96,6 +105,8 @@ struct ContentView: View {
                 Text(brain.status)
                     .font(.footnote)
                     .foregroundStyle(.secondary)
+                    .accessibilityLabel("Local Brain status")
+                    .accessibilityValue(brain.status)
                 Spacer()
                 Text("ON-DEVICE")
                     .font(.caption.bold())
@@ -179,6 +190,11 @@ struct ContentView: View {
             .disabled(!brain.isReady || brain.isGenerating || draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
         }
         .padding()
+    }
+
+    private var canSendDraft: Bool {
+        let clean = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        return !clean.isEmpty && clean.lengthOfBytes(using: .utf8) <= 4_000
     }
 
     private func background(for kind: ChatLine.Kind) -> Color {
