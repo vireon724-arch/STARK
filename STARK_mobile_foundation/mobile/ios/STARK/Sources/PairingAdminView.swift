@@ -10,8 +10,8 @@ struct PairingAdminView: View {
     @State private var newTicket: String?
     @State private var pairingTicket = ""
     @State private var revokeDeviceID = ""
-    @State private var previousKeyID: String?
-    @State private var activeKeyID: String?
+    @AppStorage("com.vireonlabs.stark.previous-pairing-key-id") private var previousKeyID = ""
+    @AppStorage("com.vireonlabs.stark.active-pairing-key-id") private var activeKeyID = ""
     @State private var status = "Pairing administration is available only when the host admin route is configured."
     @State private var isBusy = false
     @State private var client = PairingAdminClient()
@@ -192,13 +192,13 @@ struct PairingAdminView: View {
                     Button("Rotate pairing encryption key") {
                         Task { await rotateKey() }
                     }
-                    .disabled(isBusy || !canConnect || previousKeyID != nil)
+                    .disabled(isBusy || !canConnect || !previousKeyID.isEmpty)
 
-                    if let activeKeyID {
+                    if !activeKeyID.isEmpty {
                         Text("Active key: " + activeKeyID)
                             .font(.caption.monospaced())
                     }
-                    if let previousKeyID {
+                    if !previousKeyID.isEmpty {
                         Text("Previous key: " + previousKeyID)
                             .font(.caption.monospaced())
                         Button("Retire previous key", role: .destructive) {
@@ -340,10 +340,11 @@ struct PairingAdminView: View {
     }
 
     private func retirePreviousKey() async {
-        guard let keyID = previousKeyID else { return }
+        guard !previousKeyID.isEmpty else { return }
+        let keyID = previousKeyID
         await runOperation {
             try await client.retireKey(endpoint: endpoint, keyID: keyID)
-            previousKeyID = nil
+            previousKeyID = ""
             status = "The unused previous pairing key was retired."
         }
     }
