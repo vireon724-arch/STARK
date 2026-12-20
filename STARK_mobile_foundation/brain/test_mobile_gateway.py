@@ -67,7 +67,7 @@ class MobileGatewayTests(unittest.IsolatedAsyncioTestCase):
             random_bytes=lambda n: bytes(range(n))
         )
         ticket = self.authority.create_pairing_ticket()
-        self.authority.request_pairing(ticket, "STARK iPad", "ipad_test_01")
+        self.authority.request_pairing(ticket, "STARK iPad", "ipad_01")
         self.authority.approve_pairing(ticket, "ipad_01")
         self.device_id, self.credential = self.authority.take_approved_credential(ticket)
         self.hub = SimpleNamespace(cfg=object(), task_ids=lambda: 1, sessions=set())
