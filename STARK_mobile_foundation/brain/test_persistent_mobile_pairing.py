@@ -1,0 +1,130 @@
+import hashlib
+import hmac
+import os
+import sqlite3
+import tempfile
+import unittest
+
+from mobile_device_auth import make_mobile_device_proof
+from persistent_mobile_pairing import (
+    PersistentMobilePairingAuthority,
+    PersistentPairingError,
+)
+
+
+_TEST_KEY = b"test-only-key-for-persistent-pairing"
+
+
+def test_encrypt(plaintext: bytes, aad: bytes) -> bytes:
+    # Test-only authenticated envelope; NOT suitable for production.
+    stream = hashlib.sha256(_TEST_KEY + aad).digest()
+    body = bytes(value ^ stream[i % len(stream)] for i, value in enumerate(plaintext))
+    tag = hmac.new(_TEST_KEY, aad + body, hashlib.sha256).digest()
+    return tag + body
+
+
+def test_decrypt(ciphertext: bytes, aad: bytes) -> bytes:
+    # Test-only authenticated envelope; NOT suitable for production.
+    tag, body = ciphertext[:32], ciphertext[32:]
+    expected = hmac.new(_TEST_KEY, aad + body, hashlib.sha256).digest()
+    if not hmac.compare_digest(tag, expected):
+        raise ValueError("authentication failed")
+    stream = hashlib.sha256(_TEST_KEY + aad).digest()
+    return bytes(value ^ stream[i % len(stream)] for i, value in enumerate(body))
+
+
+class PersistentMobilePairingTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.path = os.path.join(self.tmp.name, "pairing.sqlite3")
+        self.now = 1000.0
+        self.authority = self.make_authority()
+
+    def tearDown(self):
+        self.authority.close()
+        self.tmp.cleanup()
+
+    def make_authority(self):
+        return PersistentMobilePairingAuthority(
+            self.path,
+            encrypt=test_encrypt,
+            decrypt=test_decrypt,
+            clock=lambda: self.now,
+            random_bytes=lambda n: bytes(range(n)),
+        )
+
+    def pair(self, device_id="ipad_persistent_01"):
+        ticket = self.authority.create_pairing_ticket()
+        self.authority.request_pairing(ticket, "STARK iPad")
+        pending = self.authority.list_pending_pairings()
+        self.assertEqual(len(pending), 1)
+        self.authority.approve_pairing_request(pending[0]["request_id"], device_id)
+        return ticket, self.authority.take_approved_credential(ticket)
+
+    def test_device_and_encrypted_credential_survive_restart(self):
+        ticket, (device_id, credential) = self.pair()
+        self.authority.close()
+        raw = open(self.path, "rb").read()
+        self.assertNotIn(credential, raw)
+        self.authority = self.make_authority()
+        self.assertTrue(self.authority.is_device_active(device_id))
+        nonce = self.authority.issue_challenge(device_id, "session_01")
+        proof = make_mobile_device_proof(credential, device_id, nonce, "session_01")
+        self.assertTrue(self.authority.verify_challenge(device_id, "session_01", nonce, proof))
+        self.assertFalse(self.authority.verify_challenge(device_id, "session_01", nonce, proof))
+
+    def test_credential_retrieval_is_atomic_and_single_use(self):
+        ticket, (device_id, credential) = self.pair()
+        with self.assertRaises(PersistentPairingError):
+            self.authority.take_approved_credential(ticket)
+
+    def test_rejection_and_expiry_fail_closed(self):
+        ticket = self.authority.create_pairing_ticket()
+        self.authority.request_pairing(ticket, "Unknown iPad")
+        request_id = self.authority.list_pending_pairings()[0]["request_id"]
+        self.authority.reject_pairing_request(request_id)
+        self.assertEqual(self.authority.list_pending_pairings(), [])
+        with self.assertRaises(PersistentPairingError):
+            self.authority.take_approved_credential(ticket)
+
+        expired = self.authority.create_pairing_ticket()
+        self.now += 61
+        with self.assertRaises(PersistentPairingError):
+            self.authority.request_pairing(expired, "Late iPad")
+
+    def test_revocation_survives_restart_and_invalidates_challenge(self):
+        _, (device_id, credential) = self.pair()
+        nonce = self.authority.issue_challenge(device_id, "session_02")
+        self.authority.revoke_device(device_id)
+        self.assertFalse(self.authority.is_device_active(device_id))
+        self.authority.close()
+        self.authority = self.make_authority()
+        self.assertFalse(self.authority.is_device_active(device_id))
+        proof = make_mobile_device_proof(credential, device_id, nonce, "session_02")
+        self.assertFalse(self.authority.verify_challenge(device_id, "session_02", nonce, proof))
+        with self.assertRaises(PersistentPairingError):
+            self.authority.issue_challenge(device_id, "session_03")
+
+    def test_ciphertext_authentication_failure_rejects_credential(self):
+        _, (device_id, credential) = self.pair()
+        with sqlite3.connect(self.path) as db:
+            ciphertext = db.execute(
+                "SELECT credential_ciphertext FROM mobile_devices WHERE device_id=?",
+                (device_id,),
+            ).fetchone()[0]
+        self.assertNotIn(credential, ciphertext)
+        self.assertNotEqual(ciphertext, credential)
+        # A wrong external key/provider must fail closed when decrypting.
+        def wrong_decrypt(ciphertext, aad):
+            raise ValueError("key unavailable or authentication failed")
+        self.authority.close()
+        self.authority = PersistentMobilePairingAuthority(
+            self.path, encrypt=test_encrypt, decrypt=wrong_decrypt,
+            clock=lambda: self.now,
+        )
+        nonce = self.authority.issue_challenge(device_id, "session_04")
+        self.assertFalse(self.authority.verify_challenge(device_id, "session_04", nonce, "0" * 64))
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -4,24 +4,108 @@ on:
   push:
     paths:
       - "STARK_mobile_foundation/mobile/ios/**"
+      - "STARK_mobile_foundation/brain/**"
       - ".github/workflows/ios-build.yml"
   pull_request:
     paths:
       - "STARK_mobile_foundation/mobile/ios/**"
+      - "STARK_mobile_foundation/brain/**"
       - ".github/workflows/ios-build.yml"
   workflow_dispatch:
 
 jobs:
   build:
     runs-on: macos-15
+
     steps:
       - uses: actions/checkout@v4
+        with:
+          submodules: true
+
+      - name: Verify pinned Freefall source checkout
+        run: |
+          test "$(git -C vendor/freefall rev-parse HEAD)" = "67d375713405aab12cea4bc5eadab121d822af71"
+          test -f vendor/freefall/src/freefall/server/__init__.py
+          test -f vendor/freefall/src/freefall/server/session.py
+
+      - name: Run restricted mobile-device authentication tests
+        run: |
+          python3 -m unittest discover \
+            -s STARK_mobile_foundation/brain \
+            -p 'test_*.py' \
+            -v
+
+      - name: Run BrainEndpoint validation tests
+        run: |
+          swiftc \
+            STARK_mobile_foundation/mobile/ios/STARK/Sources/BrainEndpoint.swift \
+            STARK_mobile_foundation/mobile/ios/Tests/BrainEndpointTests.swift \
+            -o /tmp/stark-endpoint-tests
+          /tmp/stark-endpoint-tests
+
+      - name: Run mobile HMAC authentication compatibility tests
+        run: |
+          swiftc -framework CryptoKit \
+            STARK_mobile_foundation/mobile/ios/STARK/Sources/BrainMobileAuth.swift \
+            STARK_mobile_foundation/mobile/ios/Tests/BrainMobileAuthTests.swift \
+            -o /tmp/stark-mobile-auth-tests
+          /tmp/stark-mobile-auth-tests
+
+      - name: Run owner proof compatibility tests
+        run: |
+          swiftc \
+            STARK_mobile_foundation/mobile/ios/STARK/Sources/BrainOwnerProof.swift \
+            STARK_mobile_foundation/mobile/ios/Tests/BrainOwnerProofTests.swift \
+            -o /tmp/stark-owner-proof-tests
+          /tmp/stark-owner-proof-tests
+
+      - name: Run device credential Keychain tests
+        run: |
+          swiftc -framework Security \
+            STARK_mobile_foundation/mobile/ios/STARK/Sources/BrainDeviceCredentialStore.swift \
+            STARK_mobile_foundation/mobile/ios/Tests/BrainDeviceCredentialStoreTests.swift \
+            -o /tmp/stark-device-keychain-tests
+          /tmp/stark-device-keychain-tests
+
+      - name: Run BrainConnection transport integration tests
+        run: |
+          swiftc -framework CryptoKit -framework Security \
+            STARK_mobile_foundation/mobile/ios/STARK/Sources/BrainEndpoint.swift \
+            STARK_mobile_foundation/mobile/ios/STARK/Sources/BrainMobileAuth.swift \
+            STARK_mobile_foundation/mobile/ios/STARK/Sources/BrainDeviceCredentialStore.swift \
+            STARK_mobile_foundation/mobile/ios/STARK/Sources/BrainConnectionLifecycle.swift \
+            STARK_mobile_foundation/mobile/ios/STARK/Sources/BrainSocket.swift \
+            STARK_mobile_foundation/mobile/ios/STARK/Sources/BrainConnection.swift \
+            STARK_mobile_foundation/mobile/ios/Tests/BrainConnectionIntegrationTests.swift \
+            -o /tmp/stark-connection-integration-tests
+          /tmp/stark-connection-integration-tests
+
+      - name: Run BrainConnection lifecycle tests
+        run: |
+          swiftc \
+            STARK_mobile_foundation/mobile/ios/STARK/Sources/BrainConnectionLifecycle.swift \
+            STARK_mobile_foundation/mobile/ios/Tests/BrainConnectionLifecycleTests.swift \
+            -o /tmp/stark-lifecycle-tests
+          /tmp/stark-lifecycle-tests
+
+      - name: Run localhost WebSocket transport smoke test
+        run: |
+          python3 STARK_mobile_foundation/mobile/ios/Tests/brain_ws_smoke_server.py > /tmp/stark-ws-server.log 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+          sleep 1
+          swiftc -parse-as-library STARK_mobile_foundation/mobile/ios/Tests/BrainWebSocketSmokeTest.swift -o /tmp/stark-ws-smoke-test
+          /tmp/stark-ws-smoke-test
+          wait "$server_pid"
+          cat /tmp/stark-ws-server.log
+
       - name: Build iOS Simulator app
-        run: >-
-          xcodebuild
-          -project STARK_mobile_foundation/mobile/ios/STARK.xcodeproj
-          -scheme STARK
-          -sdk iphonesimulator
-          -destination 'generic/platform=iOS Simulator'
-          CODE_SIGNING_ALLOWED=NO
-          build
+        run: |
+          xcodebuild \
+            -project STARK_mobile_foundation/mobile/ios/STARK.xcodeproj \
+            -scheme STARK \
+            -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' \
+            CODE_SIGNING_ALLOWED=NO
+
+# Persistent pairing registry CI verification checkpoint.

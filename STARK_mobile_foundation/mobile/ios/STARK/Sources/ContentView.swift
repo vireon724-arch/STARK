@@ -2,7 +2,7 @@ import SwiftUI
 
 struct ContentView: View {
     @StateObject private var brain = BrainConnection()
-    @State private var endpoint = "ws://127.0.0.1:8765/v1/session"
+    @State private var endpoint = "ws://127.0.0.1:8765/v1/mobile-session"
     @State private var draft = ""
 
     var body: some View {
@@ -46,12 +46,12 @@ struct ContentView: View {
             Button {
                 Task { await brain.connect(to: endpoint) }
             } label: {
-                Label("Connect to local development Brain", systemImage: "bolt.horizontal.circle")
+                Label(brain.isConnecting ? "Connecting…" : "Connect to paired local Brain", systemImage: "bolt.horizontal.circle")
                     .frame(maxWidth: .infinity)
             }
             .buttonStyle(.borderedProminent)
-            .disabled(brain.isConnected)
-            Text("Remote and LAN connections stay disabled until the authenticated WSS gateway is implemented.")
+            .disabled(brain.isConnected || brain.isConnecting)
+            Text("This iPad must be paired by the host first. Remote WSS/LAN remains disabled.")
                 .font(.caption2)
                 .foregroundStyle(.secondary)
         }

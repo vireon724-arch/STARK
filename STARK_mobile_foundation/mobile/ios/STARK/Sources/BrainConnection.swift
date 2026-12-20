@@ -10,157 +10,453 @@ struct ChatLine: Identifiable {
 
 @MainActor
 final class BrainConnection: ObservableObject {
+    private static let maximumInboundBytes = 1_048_576
+    private static let maximumOutboundBytes = 16_384
+    private static let maximumLines = 500
+    private static let maximumDisplayedTextBytes = 8_192
+    private static let maximumIdentifierBytes = 256
+    private let handshakeTimeoutNanoseconds: UInt64
+    private let socketFactory: (URL) -> any BrainSocket
+    private let deviceID: String
+    private let credentialProvider: (String) throws -> Data?
+
     @Published private(set) var isConnected = false
+    @Published private(set) var isConnecting = false
     @Published private(set) var status = "Not connected"
     @Published private(set) var lines: [ChatLine] = [
         ChatLine(kind: .system, text: "STARK mobile foundation is running in safe dry-run mode.")
     ]
 
-    private var socket: URLSessionWebSocketTask?
+    private var socket: (any BrainSocket)?
     private var receiveTask: Task<Void, Never>?
+    private var handshakeTask: Task<Void, Never>?
     private var sessionID: String?
+    private var connectionAttemptID: UUID?
+    private var lifecycle = BrainConnectionLifecycle()
+
+    init(
+        handshakeTimeoutNanoseconds: UInt64 = 12_000_000_000,
+        deviceID: String = BrainMobileIdentity.loadOrCreate(),
+        credentialProvider: ((String) throws -> Data?)? = nil,
+        socketFactory: ((URL) -> any BrainSocket)? = nil
+    ) {
+        self.handshakeTimeoutNanoseconds = handshakeTimeoutNanoseconds
+        self.deviceID = deviceID
+        self.credentialProvider = credentialProvider ?? {
+            try BrainDeviceCredentialStore().load(account: $0)
+        }
+        self.socketFactory = socketFactory ?? { URLSessionBrainSocket(url: $0) }
+    }
 
     func connect(to rawAddress: String) async {
+        // Ignore repeated taps while an earlier attempt is validating or handshaking.
+        guard !isConnecting, !isConnected else { return }
         disconnect()
+        guard let attemptID = lifecycle.beginAttempt() else { return }
+        isConnecting = true
+        connectionAttemptID = attemptID
         status = "Checking endpoint…"
 
         do {
             let url = try BrainEndpoint.validate(rawAddress)
-            guard url.scheme == "ws", BrainEndpoint.isLoopback(url.host) else {
+
+            // This client speaks only the separate mobile route. Remote WSS
+            // remains blocked until persistent pairing and deployment gates pass.
+            guard url.path == "/v1/mobile-session",
+                  url.scheme?.lowercased() == "ws",
+                  BrainEndpoint.isLoopback(url.host) else {
                 throw BrainConnectionError.gatewayNotReady
             }
+            let sessionID = UUID().uuidString
+            self.sessionID = sessionID
 
-            let task = URLSession.shared.webSocketTask(with: url)
+            let task = socketFactory(url)
             socket = task
-            task.resume()
-            try await sendEnvelope(
-                type: "session.create",
-                data: [
-                    "client": "STARK-iOS/0.1.0",
-                    "modes": ["dry-run"],
-                    "mode": "dry-run",
-                    "input_backend": "dry-run",
-                    "capabilities": []
-                ],
-                using: task
-            )
-            status = "Waiting for Brain…"
+
             receiveTask = Task { [weak self, weak task] in
                 guard let self, let task else { return }
                 await self.receiveMessages(from: task)
             }
+
+            try await sendEnvelope(
+                type: "auth.start",
+                data: ["device_id": deviceID, "session_id": sessionID],
+                using: task
+            )
+
+            // The receive loop may process a very fast session.created before send returns.
+            // In that case, do not overwrite the connected state or start a stale timeout.
+            guard connectionAttemptID == attemptID, socket === task, !isConnected else { return }
+            status = "Waiting for host authentication challenge…"
+            handshakeTask = Task { [weak self, weak task] in
+                do {
+                    try await Task.sleep(nanoseconds: self?.handshakeTimeoutNanoseconds ?? 12_000_000_000)
+                } catch {
+                    return
+                }
+
+                guard let self, let task,
+                      self.socket === task,
+                      self.lifecycle.isCurrent(attemptID),
+                      !self.isConnected else { return }
+
+                self.disconnect(keepStatus: true)
+                self.status = "Timed out: Brain did not send session.created within 12 seconds."
+                self.appendLine(.system, self.status)
+            }
         } catch {
-            status = error.localizedDescription
+            guard connectionAttemptID == attemptID else { return }
             disconnect(keepStatus: true)
+            status = error.localizedDescription
+            appendLine(.system, status)
         }
     }
 
     func sendText(_ text: String) async {
         let clean = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !clean.isEmpty, let socket, isConnected else { return }
-        lines.append(ChatLine(kind: .user, text: clean))
+        guard !clean.isEmpty, let task = socket, isConnected else { return }
+
+        let byteCount = clean.lengthOfBytes(using: .utf8)
+        guard byteCount <= Self.maximumOutboundBytes else {
+            status = "Message not sent: text exceeds the 16 KB limit."
+            appendLine(.system, status)
+            return
+        }
+
         do {
-            try await sendEnvelope(type: "input.text.append", data: ["text": clean], using: socket)
+            try await sendEnvelope(
+                type: "input.text.append",
+                data: ["text": clean],
+                using: task
+            )
+            guard socket === task else { return }
+            appendLine(.user, clean)
         } catch {
-            status = "Send failed: \(error.localizedDescription)"
+            guard socket === task else { return }
+            let message = "Send failed: \(error.localizedDescription)"
+            disconnect(keepStatus: true)
+            status = message
+            appendLine(.system, message)
         }
     }
 
     func disconnect(keepStatus: Bool = false) {
+        handshakeTask?.cancel()
+        handshakeTask = nil
+
         receiveTask?.cancel()
         receiveTask = nil
-        socket?.cancel(with: .normalClosure, reason: nil)
+
+        socket?.cancel()
         socket = nil
+        lifecycle.endAttempt()
+        connectionAttemptID = nil
         sessionID = nil
         isConnected = false
-        if !keepStatus { status = "Not connected" }
+        isConnecting = false
+
+        if !keepStatus {
+            status = "Not connected"
+        }
     }
 
-    private func receiveMessages(from task: URLSessionWebSocketTask) async {
+    private func receiveMessages(from task: any BrainSocket) async {
         while !Task.isCancelled {
             do {
                 let incoming = try await task.receive()
+                guard socket === task else { return }
+
                 let data: Data
                 switch incoming {
-                case .string(let string): data = Data(string.utf8)
-                case .data(let bytes): data = bytes
-                @unknown default: continue
+                case .text(let string):
+                    data = Data(string.utf8)
+                case .binary:
+                    disconnect(keepStatus: true)
+                    status = "Unsupported binary frame. This mobile foundation currently accepts text JSON only."
+                    appendLine(.system, status)
+                    return
+                @unknown default:
+                    continue
                 }
-                guard let envelope = try JSONSerialization.jsonObject(with: data) as? [String: Any] else { continue }
-                await handle(envelope, using: task)
+
+                guard data.count <= Self.maximumInboundBytes else {
+                    disconnect(keepStatus: true)
+                    status = "Rejected incoming frame: it exceeds the 1 MB limit."
+                    appendLine(.system, status)
+                    return
+                }
+
+                if let raw = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                   raw["type"] as? String == "auth.challenge",
+                   Set(raw.keys).isSubset(of: ["type", "data"]),
+                   let challengeData = raw["data"] as? [String: Any] {
+                    await handle(
+                        type: "auth.challenge",
+                        data: challengeData,
+                        envelopeSession: nil,
+                        using: task
+                    )
+                    continue
+                }
+
+                guard let envelope = BrainEnvelope.decode(data) else {
+                    disconnect(keepStatus: true)
+                    status = "Rejected malformed protocol envelope. Required fields: type and data; session must be a valid identifier when present."
+                    appendLine(.system, status)
+                    return
+                }
+
+                await handle(
+                    type: envelope.type,
+                    data: envelope.data,
+                    envelopeSession: envelope.session,
+                    using: task
+                )
             } catch {
-                isConnected = false
-                if !Task.isCancelled { status = "Connection ended: \(error.localizedDescription)" }
+                guard socket === task else { return }
+                let message = "Connection ended: \(error.localizedDescription)"
+                disconnect(keepStatus: true)
+                status = message
+                appendLine(.system, message)
                 return
             }
         }
     }
 
-    private func handle(_ envelope: [String: Any], using task: URLSessionWebSocketTask) async {
-        let type = envelope["type"] as? String ?? "unknown"
-        let data = envelope["data"] as? [String: Any] ?? [:]
+    private func handle(
+        type: String,
+        data: [String: Any],
+        envelopeSession: String?,
+        using task: any BrainSocket
+    ) async {
+        guard socket === task else { return }
+
+        if type == "auth.challenge" {
+            guard !isConnected,
+                  let expectedSessionID = sessionID,
+                  data["session_id"] as? String == expectedSessionID,
+                  let nonce = data["nonce"] as? String,
+                  nonce.range(of: "^[A-Za-z0-9]{32,128}$", options: .regularExpression) != nil
+            else {
+                disconnect(keepStatus: true)
+                status = "Rejected invalid mobile authentication challenge."
+                appendLine(.system, status)
+                return
+            }
+            do {
+                guard let credential = try credentialProvider(deviceID) else {
+                    throw BrainConnectionError.pairingRequired
+                }
+                let proof = try BrainMobileAuth.makeProof(
+                    credential: credential,
+                    deviceID: deviceID,
+                    sessionID: expectedSessionID,
+                    nonce: nonce
+                )
+                try await sendEnvelope(
+                    type: "auth.proof",
+                    data: ["nonce": nonce, "proof": proof],
+                    using: task
+                )
+                try await sendEnvelope(type: "session.create", data: [:], using: task)
+                status = "Host approved proof; waiting for Brain session…"
+            } catch {
+                disconnect(keepStatus: true)
+                status = error.localizedDescription
+                appendLine(.system, status)
+            }
+            return
+        }
+
+        // Ignore application events until the handshake is complete.
+        // If an envelope session is supplied, it must match the active session.
+        if type != "session.created" {
+            guard isConnected, let activeSessionID = sessionID else { return }
+            if let envelopeSession, envelopeSession != activeSessionID {
+                disconnect(keepStatus: true)
+                status = "Disconnected: incoming event belongs to a different Brain session."
+                appendLine(.system, status)
+                return
+            }
+        }
 
         switch type {
         case "session.created":
-            sessionID = envelope["session"] as? String ?? data["session"] as? String
-            isConnected = true
-            status = "Connected · Dry-run only"
-            lines.append(ChatLine(kind: .system, text: "Brain session established. Computer actions remain disabled on this mobile client."))
-        case "say":
-            if let text = data["text"] as? String {
-                lines.append(ChatLine(kind: .assistant, text: text))
+            guard !isConnected else {
+                disconnect(keepStatus: true)
+                status = "Rejected unexpected duplicate session.created event."
+                appendLine(.system, status)
+                return
             }
+
+            guard
+                let newSessionID = data["session"] as? String,
+                !newSessionID.isEmpty,
+                newSessionID.lengthOfBytes(using: .utf8) <= Self.maximumIdentifierBytes,
+                let brainName = data["brain"] as? String,
+                !brainName.isEmpty,
+                brainName.lengthOfBytes(using: .utf8) <= Self.maximumIdentifierBytes,
+                envelopeSession == nil || envelopeSession == newSessionID
+            else {
+                disconnect(keepStatus: true)
+                status = "Rejected invalid session.created: invalid or mismatched session and brain fields."
+                appendLine(.system, status)
+                return
+            }
+
+            guard let activeAttemptID = connectionAttemptID,
+                  lifecycle.establish(attemptID: activeAttemptID, sessionID: newSessionID) else {
+                disconnect(keepStatus: true)
+                status = "Rejected stale session.created event."
+                appendLine(.system, status)
+                return
+            }
+
+            sessionID = newSessionID
+            isConnected = true
+            handshakeTask?.cancel()
+            handshakeTask = nil
+            isConnecting = false
+            status = "Connected · Dry-run only"
+            appendLine(.system, "Brain session established (\(brainName)). Computer actions remain disabled on this mobile client.")
+
+        case "say":
+            guard let text = data["text"] as? String else {
+                appendLine(.system, "Ignored malformed say event: missing text.")
+                return
+            }
+            appendLine(.assistant, text)
+
         case "task.updated":
-            let title = data["title"] as? String ?? "Task"
-            let state = data["state"] as? String ?? "updated"
-            lines.append(ChatLine(kind: .system, text: "Task \(state): \(title)"))
+            guard
+                let taskID = data["task_id"],
+                let title = data["title"] as? String,
+                let state = data["state"] as? String
+            else {
+                appendLine(.system, "Ignored malformed task.updated event.")
+                return
+            }
+            appendLine(.system, "Task \(taskID) · \(state): \(title)")
+
         case "computer.commands":
             let commands = data["cmds"] as? [[String: Any]] ?? []
-            let ids = commands.compactMap { $0["cmd_id"] as? String }
-            if !ids.isEmpty {
+            let commandIDs = commands.compactMap { $0["cmd_id"] as? String }
+            let allCommandsHaveIDs = commands.count == commandIDs.count
+
+            // Never execute commands on iPad. Reject every command with a valid ID.
+            if !commandIDs.isEmpty {
                 do {
                     try await sendEnvelope(
                         type: "computer.input.nack",
-                        data: ["scope": "permission", "cmd_ids": ids, "released": []],
+                        data: [
+                            "scope": "permission",
+                            "cmd_ids": commandIDs,
+                            "released": []
+                        ],
                         using: task
                     )
                 } catch {
-                    status = "Could not reject unsupported commands: \(error.localizedDescription)"
+                    guard socket === task else { return }
+                    let message = "Could not reject proposed commands: \(error.localizedDescription)"
+                    disconnect(keepStatus: true)
+                    status = message
+                    appendLine(.system, message)
+                    return
                 }
             }
-            lines.append(ChatLine(kind: .system, text: "The Brain proposed computer actions. STARK iPad currently rejects execution; no device actions were performed."))
+
+            if !allCommandsHaveIDs {
+                appendLine(.system, "Rejected malformed computer command data. No computer actions were performed.")
+            } else if !commands.isEmpty {
+                appendLine(.system, "The Brain proposed computer actions. STARK iPad rejected them; no device actions were performed.")
+            }
+
         case "error":
-            let message = data["message"] as? String ?? data["code"] as? String ?? "Unknown Brain error"
-            lines.append(ChatLine(kind: .system, text: "Brain error: \(message)"))
+            let code = data["code"] as? String ?? "unknown"
+            let message = data["message"] as? String ?? "Unknown Brain error"
+            appendLine(.system, "Brain error [\(code)]: \(message)")
+
         default:
+            // Unknown protocol events are ignored rather than acted upon.
             break
         }
     }
 
-    private func sendEnvelope(type: String, data: [String: Any], using task: URLSessionWebSocketTask) async throws {
+    private func sendEnvelope(
+        type: String,
+        data: [String: Any],
+        using task: any BrainSocket
+    ) async throws {
         var envelope: [String: Any] = [
             "type": type,
             "id": UUID().uuidString,
             "ts": Date().timeIntervalSince1970,
             "data": data
         ]
-        if let sessionID { envelope["session"] = sessionID }
+
+        if let sessionID {
+            envelope["session"] = sessionID
+        }
+
         let bytes = try JSONSerialization.data(withJSONObject: envelope, options: [.sortedKeys])
-        guard let json = String(data: bytes, encoding: .utf8) else { throw BrainConnectionError.encoding }
-        try await task.send(.string(json))
+        guard bytes.count <= Self.maximumOutboundBytes else {
+            throw BrainConnectionError.outboundFrameTooLarge
+        }
+
+        guard let json = String(data: bytes, encoding: .utf8) else {
+            throw BrainConnectionError.encoding
+        }
+
+        try await task.send(json)
+    }
+
+    private func appendLine(_ kind: ChatLine.Kind, _ text: String) {
+        // Bound retained UI text independently of the inbound frame-size limit.
+        let prefix = text.utf8.prefix(Self.maximumDisplayedTextBytes)
+        let boundedText = String(bytes: prefix, encoding: .utf8)
+            ?? String(text.prefix(2_048))
+        let displayText = boundedText.utf8.count < text.utf8.count
+            ? boundedText + "… [message truncated]"
+            : boundedText
+
+        lines.append(ChatLine(kind: kind, text: displayText))
+        if lines.count > Self.maximumLines {
+            lines.removeFirst(lines.count - Self.maximumLines)
+        }
     }
 }
 
 enum BrainConnectionError: LocalizedError {
     case gatewayNotReady
+    case pairingRequired
     case encoding
+    case outboundFrameTooLarge
 
     var errorDescription: String? {
         switch self {
         case .gatewayNotReady:
-            return "Secure mobile gateway is not implemented yet. For this foundation build, only a loopback development Brain is allowed. Do not expose the current Brain server to the internet."
+            return "Only the loopback /v1/mobile-session development gateway is enabled. Remote WSS/LAN is blocked."
+        case .pairingRequired:
+            return "This iPad is not paired with the host yet. Complete host-approved pairing before connecting."
         case .encoding:
             return "Could not encode the protocol message."
+        case .outboundFrameTooLarge:
+            return "The outgoing protocol frame exceeds the 16 KB limit."
         }
+    }
+}
+
+ 
+enum BrainMobileIdentity {
+    private static let key = "com.vireonlabs.stark.mobile-device-id"
+
+    static func loadOrCreate() -> String {
+        if let existing = UserDefaults.standard.string(forKey: key),
+           existing.range(of: "^[A-Za-z0-9_-]{1,128}$", options: .regularExpression) != nil {
+            return existing
+        }
+        let created = "ipad_" + UUID().uuidString.replacingOccurrences(of: "-", with: "")
+        UserDefaults.standard.set(created, forKey: key)
+        return created
     }
 }
