@@ -122,5 +122,62 @@
         "voice.out"
       ]
     }
-  ]
+  ],
+  "$defs": {
+    "Display": {
+      "x-swift": "DisplayInfo",
+      "x-direction": "client-to-brain",
+      "type": "object",
+      "required": [
+        "id",
+        "width_pt",
+        "height_pt",
+        "scale",
+        "origin"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/DisplayId"
+        },
+        "width_pt": {
+          "type": "number",
+          "minimum": 0
+        },
+        "height_pt": {
+          "type": "number",
+          "minimum": 0
+        },
+        "scale": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "origin": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 2,
+          "maxItems": 2
+        }
+      },
+      "examples": [
+        {
+          "id": 1,
+          "width_pt": 1920,
+          "height_pt": 1080,
+          "scale": 1.25,
+          "origin": [
+            -1920,
+            0
+          ]
+        }
+      ]
+    },
+    "DisplayId": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 4294967295
+    }
+  }
 }
