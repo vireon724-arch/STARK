@@ -16,11 +16,30 @@ OWNER_TOKEN = "owner-token-for-host-integration-tests-0123456789"
 
 
 class TestOnlyKeyStore:
+    def __init__(self):
+        self.active = "host-test-key"
+        self.keys = {self.active: b"H" * 32}
+
     def active_key_id(self):
-        return "host-test-key"
+        return self.active
 
     def get_key(self, key_id):
-        return b"H" * 32 if key_id == "host-test-key" else None
+        return self.keys.get(key_id)
+
+    def rotate(self):
+        self.active = "host-test-key-rotated"
+        self.keys[self.active] = b"R" * 32
+        return self.active
+
+    def activate(self, key_id):
+        if key_id not in self.keys:
+            raise RuntimeError("missing test key")
+        self.active = key_id
+
+    def retire(self, key_id):
+        if key_id == self.active:
+            raise ValueError("cannot retire active test key")
+        self.keys.pop(key_id, None)
 
 
 class FakeHub:
@@ -88,11 +107,14 @@ class StarkPairingHostTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         provider = AES256GCMEnvelope(TestOnlyKeyStore())
+        self.key_store = provider._key_store
         self.authority = PersistentMobilePairingAuthority(
             os.path.join(self.tmp.name, "pairing.sqlite3"),
             encrypt=provider.encrypt,
             decrypt=provider.decrypt,
         )
+        self.authority._platform_key_store = self.key_store
+        self.authority._aead_provider = provider
         self.components = build_pairing_components(
             FakeHub(), self.authority, OWNER_TOKEN
         )
@@ -187,6 +209,23 @@ class StarkPairingHostTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(redeem_socket.sent[-1]["type"], "pairing.credential")
         self.assertEqual(redeem_socket.sent[-1]["data"]["device_id"], device_id)
         self.assertEqual(len(redeem_socket.sent[-1]["data"]["credential"]), 64)
+
+        rotate_socket = AdminWebSocket("key.rotate", {"action": "key.rotate"})
+        await self.components.router(rotate_socket)
+        rotated = rotate_socket.sent[-1]["data"]["result"]
+        self.assertEqual(rotated["previous_key_id"], "host-test-key")
+        self.assertEqual(rotated["active_key_id"], "host-test-key-rotated")
+        self.assertTrue(self.authority.is_device_active(device_id))
+
+        retire_socket = AdminWebSocket("key.retire", {
+            "action": "key.retire", "key_id": "host-test-key"
+        })
+        await self.components.router(retire_socket)
+        self.assertEqual(
+            retire_socket.sent[-1]["data"]["result"]["retired_key_id"],
+            "host-test-key",
+        )
+        self.assertIsNone(self.key_store.get_key("host-test-key"))
 
         class ActiveSocket:
             def __init__(self):
