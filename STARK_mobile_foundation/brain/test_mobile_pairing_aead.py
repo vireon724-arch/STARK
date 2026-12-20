@@ -49,6 +49,19 @@ class MobilePairingAEADTests(unittest.TestCase):
         self.assertEqual(provider.decrypt(new, b"device-A"), b"credential-2")
         self.assertNotEqual(old[6:11], new[6:11])
 
+    def test_each_encryption_uses_a_fresh_nonce(self):
+        provider = AES256GCMEnvelope(TestOnlyMemoryKeyStore())
+        first = provider.encrypt(b"credential", b"device-A")
+        second = provider.encrypt(b"credential", b"device-A")
+        self.assertNotEqual(first[11:23], second[11:23])
+
+    def test_invalid_associated_data_and_plaintext_are_rejected(self):
+        provider = AES256GCMEnvelope(TestOnlyMemoryKeyStore())
+        with self.assertRaises(MobilePairingAEADError):
+            provider.encrypt(b"", b"device-A")
+        with self.assertRaises(MobilePairingAEADError):
+            provider.encrypt(b"credential", "device-A")
+
     def test_missing_key_fails_closed(self):
         store = TestOnlyMemoryKeyStore()
         provider = AES256GCMEnvelope(store)
