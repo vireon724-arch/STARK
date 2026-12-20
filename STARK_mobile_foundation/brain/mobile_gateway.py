@@ -234,6 +234,7 @@ def make_websocket_router(
     hub: Any,
     gateway: MobileGateway | None = None,
     admin_gateway: Any | None = None,
+    enrollment_gateway: Any | None = None,
 ) -> Callable[[Any], Any]:
     """Preserve desktop routing; mobile/admin routes are opt-in and fail closed."""
     async def route(websocket: Any) -> None:
@@ -244,6 +245,8 @@ def make_websocket_router(
             await gateway(websocket)
         elif path == "/v1/mobile-admin" and admin_gateway is not None:
             await admin_gateway(websocket)
+        elif path == "/v1/mobile-pairing" and enrollment_gateway is not None:
+            await enrollment_gateway(websocket)
         else:
             await websocket.close(1008, "route unavailable")
     return route
