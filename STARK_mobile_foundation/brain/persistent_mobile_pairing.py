@@ -7,6 +7,7 @@ a stable key. This module deliberately does not invent a file-based master key.
 from __future__ import annotations
 
 import hashlib
+import os
 import re
 import secrets
 import sqlite3
@@ -57,6 +58,8 @@ class PersistentMobilePairingAuthority:
         self._clock, self._random_bytes = clock, random_bytes
         self._lock = threading.RLock()
         self._db = sqlite3.connect(database_path, timeout=10, check_same_thread=False, isolation_level=None)
+        if os.name == "posix" and database_path != ":memory:":
+            os.chmod(database_path, 0o600)
         self._db.row_factory = sqlite3.Row
         with self._lock:
             self._db.execute("PRAGMA foreign_keys=ON")
@@ -221,7 +224,10 @@ class PersistentMobilePairingAuthority:
             raise PersistentPairingError("invalid device identifier")
         if not isinstance(session_id, str) or not _SESSION_RE.fullmatch(session_id):
             raise PersistentPairingError("invalid session identifier")
-        nonce = self._random_bytes(32).hex()
+        nonce_bytes = self._random_bytes(32)
+        if not isinstance(nonce_bytes, bytes) or len(nonce_bytes) != 32:
+            raise PersistentPairingError("secure challenge generation failed")
+        nonce = nonce_bytes.hex()
         if not _NONCE_RE.fullmatch(nonce):
             raise PersistentPairingError("secure challenge generation failed")
         with self._lock:
