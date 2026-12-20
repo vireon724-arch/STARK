@@ -146,7 +146,7 @@ class MobileAdminGateway:
                 elif action == "device.list":
                     result = {"devices": self._admin.list_devices(nonce, proof)}
                 elif action == "device.revoke":
-                    self._admin.revoke(nonce, proof, start["data"]["device_id"])
+                    await self._admin.revoke(nonce, proof, start["data"]["device_id"])
                     result = {"revoked": True}
                 elif action == "key.rotate":
                     previous_key_id, active_key_id = self._admin.rotate_key(nonce, proof)
