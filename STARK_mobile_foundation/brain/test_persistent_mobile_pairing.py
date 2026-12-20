@@ -80,7 +80,8 @@ class PersistentMobilePairingTests(unittest.TestCase):
     def test_device_and_encrypted_credential_survive_restart(self):
         ticket, (device_id, credential) = self.pair()
         self.authority.close()
-        raw = open(self.path, "rb").read()
+        with open(self.path, "rb") as database:
+            raw = database.read()
         self.assertNotIn(credential, raw)
         self.authority = self.make_authority()
         self.assertTrue(self.authority.is_device_active(device_id))
