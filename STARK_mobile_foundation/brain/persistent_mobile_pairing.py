@@ -1,8 +1,8 @@
-"""SQLite-backed mobile pairing authority with externally managed AEAD.
+"""SQLite-backed mobile pairing authority with OS-backed AES-256-GCM AEAD.
 
-The database never stores plaintext device credentials. The embedding host MUST
-supply authenticated-encryption callbacks backed by an OS keychain/KMS/HSM and
-a stable key. This module deliberately does not invent a file-based master key.
+The database never stores plaintext device credentials. Production construction
+uses the platform Keychain/Credential Manager adapter; injected callbacks remain
+available for isolated tests only.
 """
 from __future__ import annotations
 
@@ -115,7 +115,11 @@ class PersistentMobilePairingAuthority:
         from mobile_pairing_aead import AES256GCMEnvelope
         from mobile_pairing_keystore import PlatformPairingKeyStore
 
-        key_store = PlatformPairingKeyStore()
+        normalized_path = os.path.realpath(os.path.expanduser(database_path))
+        service_suffix = hashlib.sha256(normalized_path.encode("utf-8")).hexdigest()[:16]
+        key_store = PlatformPairingKeyStore(
+            service="com.vireonlabs.stark.mobile-pairing." + service_suffix
+        )
         provider = AES256GCMEnvelope(key_store)
         authority = cls(
             database_path,
