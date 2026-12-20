@@ -46,7 +46,7 @@ class MobilePairingStateTests(unittest.TestCase):
 
     def test_host_can_review_pending_request_without_ticket_or_credential(self):
         ticket = self.authority.create_pairing_ticket()
-        self.authority.request_pairing(ticket, "STARK iPad")
+        self.authority.request_pairing(ticket, "STARK iPad", "ipad_host_01")
         requests = self.authority.list_pending_pairings()
         self.assertEqual(len(requests), 1)
         request = requests[0]
@@ -126,7 +126,7 @@ class MobilePairingStateTests(unittest.TestCase):
             self.authority.request_pairing("bad", "STARK iPad", "ipad_bad")
         self.approved_device()
         ticket = self.authority.create_pairing_ticket()
-        self.authority.request_pairing(ticket, "Second iPad", "ipad_02")
+        self.authority.request_pairing(ticket, "Second iPad", "ipad_01")
         with self.assertRaises(PairingStateError):
             self.authority.approve_pairing(ticket, "ipad_01")
 
