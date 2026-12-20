@@ -73,6 +73,16 @@ class _ConnectionRateLimiter:
             return None
         now = time.monotonic()
         async with self._lock:
+            if ip not in self._attempts and len(self._attempts) >= 1024:
+                for old_ip, history in list(self._attempts.items()):
+                    while history and now - history[0] >= 60.0:
+                        history.popleft()
+                    if not history and self._active.get(old_ip, 0) == 0:
+                        self._attempts.pop(old_ip, None)
+                    if len(self._attempts) < 1024:
+                        break
+                if len(self._attempts) >= 1024:
+                    return None
             events = self._attempts.setdefault(ip, deque())
             while events and now - events[0] >= 60.0:
                 events.popleft()
