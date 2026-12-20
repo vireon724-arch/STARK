@@ -12,16 +12,20 @@ This document is the acceptance ledger for the agreed iPad-first final developme
 
 ## 2. Native Brain / Gateway
 
-- [ ] Native pairing request and explicit approval/rejection UI.
-- [ ] Pairing authority integrated with the host deployment; no public listener until owner authorization, TLS, origin, rate-limit, and deployment review requirements are met.
-- [x] Per-device credentials stored in iPad Keychain with device-only accessibility; both iOS Keychain and host HMAC proof validation now enforce exactly 32 bytes (256 bits), non-synchronizable, device-only storage. Pairing transport and redemption remain open.
-- [ ] Persistent credential issuance, redemption, revocation, and reconnect behavior. The SQLite authority, one-time redemption, device-bound challenges, and serialized proof/revocation transaction exist; the production AES-GCM/OS-keystore factory is now implemented. Owner-authenticated host transport and the full iPad-to-host redemption/revocation lifecycle are not integrated.
-- [ ] End-to-end authentication, replay prevention, session creation/closure, and revoked-device denial.
+- [x] Native owner pairing administration UI: owner-token Keychain setup, ticket creation, pending request listing, exact-device approve/reject, device revocation, and key rotation/retirement controls.
+- [x] Production AES-256-GCM envelope provider with macOS Keychain / Windows Credential Manager key storage, per-database key namespaces, transactional re-encryption on rotation, safe rollback, and guarded retirement. Real host OS acceptance remains open.
+- [x] Purpose-bound owner authorization: fresh one-use challenges, HMAC domain separation, exact action/resource binding, replay rejection, and private bounded audit log.
+- [x] Pairing request and one-time credential redemption route, device-ID binding, separate iPad owner/mobile Keychain stores, and client-side credential validation before reporting success.
+- [x] Host composition wrapper routes desktop, mobile, owner-admin, and enrollment traffic; loopback default, remote TLS/Origin opt-in, per-IP connection limits, and active mobile-session cap.
+- [x] Remote Brain client screen and bounded reconnect policy with fresh session/challenge per retry; policy close/revocation and manual disconnect stop retries.
+- [ ] Verify all new Python/Swift tests and iOS Debug/Release builds on the exact latest PR head.
+- [ ] Verify real host Keychain/Credential Manager behavior and the opt-in host wrapper on supported host OSes.
+- [ ] Physical iPad pairing, redemption, revocation, reconnect, background/foreground, and offline-model acceptance.
 
 ## 3. Complete STARK Assistant
 
 - [x] Durable, local-first chat history with bounded storage, device-only Application Support storage with complete file protection while the iPad is locked, backup exclusion, and clear/delete control is implemented. File-protection and backup-exclusion setup now fails closed instead of silently ignoring errors; save/clear failures are surfaced in the UI. Context-window budgeting is implemented with an 8-message recent-history cap, a 4 KiB history budget, and an actual model-token limit. Storage, recovery, and default-deny permission tests passed in current PR-head workflow #250.
-- [ ] Explicit local-versus-remote provider selection; remote use must be opt-in and disclose when data leaves the iPad.
+- [x] Explicit optional Remote Brain screen; remote host connection is user-initiated, requires WSS off-loopback, and remains text-only/dry-run. Local model inference continues without network access.
 - [x] Default-deny tool permission broker, one-time single-use approval tokens, and a permissions overview screen are implemented. All tool capabilities remain disabled until reviewed executors are added; action audit history remains open.
 - [ ] No computer-control, screen, audio, or accessibility action execution in this release unless separately reviewed and explicitly approved.
 - [ ] Recoverable offline errors, automatic interrupted-generation continuation remains open; resumable Range/ETag download and visible progress are now implemented. A relaunched app detects a trailing unanswered user turn and offers a safe manual retry; app backgrounding and memory-pressure unload requests are implemented, and in-flight inference is allowed to finish before unload.
@@ -37,8 +41,8 @@ This document is the acceptance ledger for the agreed iPad-first final developme
 ## Release gates and constraints
 
 - The local model currently selected in the implementation is Qwen3 1.7B Q4_K_M; its compatibility and real performance must be measured on the target iPad before release claims are made.
-- The SQLite pairing authority now has a production AES-256-GCM provider and macOS Keychain / Windows Credential Manager adapters. Real OS-keystore acceptance, key lifecycle review, owner-admin transport, and deployment integration remain release gates. The test cipher remains test-only.
-- The mobile gateway is a host integration component, not a deployed public service. Remote/LAN access remains disabled until authenticated WSS deployment is reviewed.
+- Production AES-256-GCM and OS-keystore adapters, purpose-bound owner admin, iPad approval/rejection UI, enrollment/redemption, and host route composition are implemented. Exact-head CI and real host OS acceptance remain release gates.
+- The stock Freefall `serve` entry point is unchanged. Use the explicit `stark_pairing_host_cli.py` wrapper only after host configuration review. It defaults to loopback; remote binding requires `--allow-remote`, TLS, and an exact Origin allowlist.
 - CI builds configured with code signing disabled produce unsigned build products, not an installable IPA.
 - App Store distribution requires a valid signing/distribution setup. Physical-device testing and signing/distribution are separate gates.
 - Do not merge the draft pull requests or modify `main` without explicit user approval.
@@ -58,8 +62,8 @@ A feature must not be called complete based on implementation alone.
 - [x] Persistent pairing proof verification is serialized with challenge consumption and revocation in one SQLite write transaction; revoked devices are rejected in that transaction.
 - [x] Regression coverage added for concurrent challenge verification (exactly one verifier succeeds) and session-bound challenge consumption (wrong-session verification cannot consume the valid challenge).
 - [x] Latest source commit `5354b3c2c5280d614ae95e04ae4b1f826753f144` passed push workflow #50655223443 and PR workflow #50655226583. Both completed the mobile auth/gateway, Swift transport/lifecycle, local assistant storage/permission, iOS package resolution, unsigned Debug/Release build, and artifact-upload steps.
-- [ ] Production AEAD provider and stable key-management integration; no test cipher may be used in production.
-- [ ] Owner-authenticated pairing administration, native pairing approval UI, credential redemption transport, and end-to-end host deployment.
+- [x] Production AEAD provider, OS-backed key management, key rotation/rollback/retirement, owner-authenticated administration, native approval/rejection UI, device-bound redemption, revocation, and Gateway reconnect code are present.
+- [ ] Exact latest-head CI verification, real macOS/Windows keystore acceptance, host-wrapper runtime validation, and physical iPad acceptance.
 - [ ] Physical iPad A16 acceptance measurements, full final regression pass, signing/distribution, and release review.
 
 This checkpoint does not change the release boundary: no public/LAN Gateway, no remote tool execution, no production pairing claim, and no PR merge. `main` remains untouched.
