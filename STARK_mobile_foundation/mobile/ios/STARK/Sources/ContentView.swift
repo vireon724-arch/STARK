@@ -32,6 +32,7 @@ struct ContentView: View {
                         ToolPermissionsView()
                     }
                     Button("Clear") { showClearConfirmation = true }
+                        .disabled(brain.isGenerating)
                     if brain.isReady {
                         Button("Unload model") {
                             Task { await brain.unloadLocalBrain() }
