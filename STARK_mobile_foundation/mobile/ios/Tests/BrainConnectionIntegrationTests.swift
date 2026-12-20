@@ -7,6 +7,7 @@ final class FakeBrainSocket: BrainSocket {
     var closeCode: Int?
     private var queued: [BrainSocketMessage] = []
     private var waiter: CheckedContinuation<BrainSocketMessage, Error>?
+    private var pendingError: Error?
 
     func send(_ text: String) async throws {
         sentMessages.append(text)
@@ -14,6 +15,10 @@ final class FakeBrainSocket: BrainSocket {
 
     func receive() async throws -> BrainSocketMessage {
         if !queued.isEmpty { return queued.removeFirst() }
+        if let pendingError {
+            self.pendingError = nil
+            throw pendingError
+        }
         return try await withCheckedThrowingContinuation { continuation in
             waiter = continuation
         }
@@ -33,6 +38,8 @@ final class FakeBrainSocket: BrainSocket {
         if let waiter {
             self.waiter = nil
             waiter.resume(throwing: error)
+        } else {
+            pendingError = error
         }
     }
 
