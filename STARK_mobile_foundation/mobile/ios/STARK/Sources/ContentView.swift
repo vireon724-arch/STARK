@@ -115,6 +115,21 @@ struct ContentView: View {
                     .background(.green.opacity(0.12), in: Capsule())
             }
 
+            if let progress = brain.downloadProgress {
+                VStack(alignment: .leading, spacing: 5) {
+                    HStack {
+                        Text("Downloading local model")
+                        Spacer()
+                        Text("\(Int(progress * 100))%")
+                            .monospacedDigit()
+                    }
+                    .font(.caption)
+                    ProgressView(value: progress)
+                        .accessibilityLabel("Local model download progress")
+                        .accessibilityValue("\(Int(progress * 100)) percent")
+                }
+            }
+
             if let warning = brain.historyStorageWarning {
                 Label(warning, systemImage: "exclamationmark.triangle.fill")
                     .font(.caption)
