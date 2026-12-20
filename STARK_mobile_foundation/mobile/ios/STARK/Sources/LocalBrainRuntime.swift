@@ -185,7 +185,7 @@ actor LocalLlamaEngine {
         }
 
         for index in 0..<Int(tokenCount) {
-            let batchIndex = llama_batch_ext_add_token(batch, tokens[index], 0)
+            let batchIndex = llama_batch_ext_add_token(batch, 0, tokens[index])
             guard batchIndex >= 0 else { throw LocalBrainError.inferenceFailed }
             var position = Int32(index)
             llama_batch_ext_set_pos(batch, batchIndex, &position)
@@ -202,7 +202,7 @@ actor LocalLlamaEngine {
             result += tokenPiece(next, vocabulary: vocabulary)
 
             llama_batch_ext_clear(batch)
-            let batchIndex = llama_batch_ext_add_token(batch, next, 0)
+            let batchIndex = llama_batch_ext_add_token(batch, 0, next)
             guard batchIndex >= 0 else { throw LocalBrainError.inferenceFailed }
             var position = tokenCount + generatedIndex
             llama_batch_ext_set_pos(batch, batchIndex, &position)
