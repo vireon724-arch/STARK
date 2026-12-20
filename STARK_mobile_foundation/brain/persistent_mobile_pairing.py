@@ -23,7 +23,7 @@ _NAME_RE = re.compile(r"^[^\x00-\x1f\x7f]{1,64}$")
 _NONCE_RE = re.compile(r"^[A-Za-z0-9]{32,128}$")
 _SESSION_RE = re.compile(r"^[A-Za-z0-9_-]{1,128}$")
 _ADMIN_ACTION_RE = re.compile(r"^[a-z][a-z0-9_.-]{1,63}$")
-_ADMIN_RESOURCE_RE = re.compile(r"^[A-Za-z0-9_.:-]{1,192}$")
+_ADMIN_RESOURCE_RE = re.compile(r"^[A-Za-z0-9_.:-]{1,256}$")
 
 
 class PersistentPairingError(ValueError):
