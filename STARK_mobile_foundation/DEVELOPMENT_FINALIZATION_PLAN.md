@@ -5,8 +5,8 @@ This document is the acceptance ledger for the agreed iPad-first final developme
 ## 1. On-device Local AI Brain
 
 - [x] Explicit model download and installation with SHA-256 integrity verification and low-storage protection are implemented. Resumable downloads and user-visible progress remain open.
-- [x] Model lifecycle controls: load, manual unload, reload without another download, and unload on app background are implemented. Memory-warning recovery and interrupted-generation handling remain open.
-- [ ] Offline inference path with no implicit network or cloud fallback.
+- [x] Model lifecycle controls: load, manual unload, reload without another download, unload on app background, and memory-pressure handling are implemented. Interrupted-generation recovery and device verification remain open.
+- [x] Offline inference path is implemented in the in-process llama.cpp engine; network access is used only by the explicit first-time model download. No cloud fallback is present.
 - [x] Conversation history is bounded and actual token count is checked against the model context window before inference.
 - [ ] Device-only verification on the target iPad: first download, airplane-mode response, response latency, peak memory, thermal behavior, battery impact, and repeated load/unload.
 
@@ -24,7 +24,7 @@ This document is the acceptance ledger for the agreed iPad-first final developme
 - [ ] Explicit local-versus-remote provider selection; remote use must be opt-in and disclose when data leaves the iPad.
 - [x] Default-deny tool permission broker, one-time single-use approval tokens, and a permissions overview screen are implemented. All tool capabilities remain disabled until reviewed executors are added; action audit history remains open.
 - [ ] No computer-control, screen, audio, or accessibility action execution in this release unless separately reviewed and explicitly approved.
-- [ ] Recoverable offline errors, interrupted downloads, app suspension, and interrupted generations.
+- [ ] Recoverable offline errors, resumable/interrupted downloads, and interrupted-generation recovery. App backgrounding and memory-pressure unload requests are implemented; in-flight inference is allowed to finish before unload.
 
 ## 4. Final app quality
 
