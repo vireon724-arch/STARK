@@ -1,5 +1,5 @@
 """Tests for the AES-GCM envelope; the in-memory key store is test-only."""
-import pytest
+import unittest
 
 from mobile_pairing_aead import AES256GCMEnvelope, MobilePairingAEADError
 
@@ -16,49 +16,54 @@ class TestOnlyMemoryKeyStore:
         return self.keys.get(key_id)
 
 
-def test_round_trip_and_device_associated_data():
-    store = TestOnlyMemoryKeyStore()
-    provider = AES256GCMEnvelope(store)
-    plaintext = bytes(range(32, 64))
-    envelope = provider.encrypt(plaintext, b"stark-mobile-device:v1:ipad_A")
-    assert provider.decrypt(envelope, b"stark-mobile-device:v1:ipad_A") == plaintext
-    with pytest.raises(MobilePairingAEADError):
-        provider.decrypt(envelope, b"stark-mobile-device:v1:ipad_B")
+class MobilePairingAEADTests(unittest.TestCase):
+    def test_round_trip_and_device_associated_data(self):
+        provider = AES256GCMEnvelope(TestOnlyMemoryKeyStore())
+        plaintext = bytes(range(32, 64))
+        envelope = provider.encrypt(plaintext, b"stark-mobile-device:v1:ipad_A")
+        self.assertEqual(
+            provider.decrypt(envelope, b"stark-mobile-device:v1:ipad_A"),
+            plaintext,
+        )
+        with self.assertRaises(MobilePairingAEADError):
+            provider.decrypt(envelope, b"stark-mobile-device:v1:ipad_B")
 
+    def test_ciphertext_and_header_tampering_fail_closed(self):
+        provider = AES256GCMEnvelope(TestOnlyMemoryKeyStore())
+        envelope = provider.encrypt(b"credential", b"device-A")
+        for index in (0, 4, 6, len(envelope) - 1):
+            changed = bytearray(envelope)
+            changed[index] ^= 1
+            with self.subTest(index=index):
+                with self.assertRaises(MobilePairingAEADError):
+                    provider.decrypt(bytes(changed), b"device-A")
 
-def test_ciphertext_and_header_tampering_fail_closed():
-    provider = AES256GCMEnvelope(TestOnlyMemoryKeyStore())
-    envelope = provider.encrypt(b"credential", b"device-A")
-    for index in (0, 4, 6, len(envelope) - 1):
-        changed = bytearray(envelope)
-        changed[index] ^= 1
-        with pytest.raises(MobilePairingAEADError):
-            provider.decrypt(bytes(changed), b"device-A")
+    def test_key_rotation_keeps_old_key_decrypt_only(self):
+        store = TestOnlyMemoryKeyStore()
+        provider = AES256GCMEnvelope(store)
+        old = provider.encrypt(b"credential", b"device-A")
+        store.keys["key-2"] = b"Z" * 32
+        store.active = "key-2"
+        new = provider.encrypt(b"credential-2", b"device-A")
+        self.assertEqual(provider.decrypt(old, b"device-A"), b"credential")
+        self.assertEqual(provider.decrypt(new, b"device-A"), b"credential-2")
+        self.assertNotEqual(old[6:11], new[6:11])
 
-
-def test_key_rotation_keeps_old_key_decrypt_only():
-    store = TestOnlyMemoryKeyStore()
-    provider = AES256GCMEnvelope(store)
-    old = provider.encrypt(b"credential", b"device-A")
-    store.keys["key-2"] = b"Z" * 32
-    store.active = "key-2"
-    new = provider.encrypt(b"credential-2", b"device-A")
-    assert provider.decrypt(old, b"device-A") == b"credential"
-    assert provider.decrypt(new, b"device-A") == b"credential-2"
-    assert old[5:6] != new[5:6]
-
-
-def test_missing_or_invalid_key_fails_closed():
-    store = TestOnlyMemoryKeyStore()
-    provider = AES256GCMEnvelope(store)
-    envelope = provider.encrypt(b"credential", b"device-A")
-    del store.keys["key-1"]
-    with pytest.raises(MobilePairingAEADError):
-        provider.decrypt(envelope, b"device-A")
-
-
-def test_malformed_envelopes_are_rejected():
-    provider = AES256GCMEnvelope(TestOnlyMemoryKeyStore())
-    for envelope in (b"", b"STAE", b"NOPE" + b"\x01" * 40):
-        with pytest.raises(MobilePairingAEADError):
+    def test_missing_key_fails_closed(self):
+        store = TestOnlyMemoryKeyStore()
+        provider = AES256GCMEnvelope(store)
+        envelope = provider.encrypt(b"credential", b"device-A")
+        del store.keys["key-1"]
+        with self.assertRaises(MobilePairingAEADError):
             provider.decrypt(envelope, b"device-A")
+
+    def test_malformed_envelopes_are_rejected(self):
+        provider = AES256GCMEnvelope(TestOnlyMemoryKeyStore())
+        for envelope in (b"", b"STAE", b"NOPE" + b"\\x01" * 40):
+            with self.subTest(envelope=envelope):
+                with self.assertRaises(MobilePairingAEADError):
+                    provider.decrypt(envelope, b"device-A")
+
+
+if __name__ == "__main__":
+    unittest.main()
