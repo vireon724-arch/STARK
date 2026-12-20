@@ -582,7 +582,8 @@ final class LocalBrainService: ObservableObject {
     /// Re-queues the most recent unanswered user message without retaining a
     /// duplicate copy of the interrupted turn in local history.
     func retryLastUnansweredTurn() async {
-        guard let message = LocalChatTurnRecovery.unansweredMessage(in: persistedChatLines),
+        guard isReady, !isGenerating, !isPreparing,
+              let message = LocalChatTurnRecovery.unansweredMessage(in: persistedChatLines),
               let lastUserIndex = lines.lastIndex(where: { $0.kind == .user }) else {
             return
         }
@@ -602,6 +603,9 @@ final class LocalBrainService: ObservableObject {
     }
 
     func clearConversation() {
+        // Do not clear while inference is active: its eventual assistant reply
+        // would otherwise be written into a conversation with no user turn.
+        guard !isGenerating else { return }
         do {
             try LocalChatHistoryStore.clear()
             historyStorageWarning = nil
