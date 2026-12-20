@@ -66,12 +66,14 @@ final class BrainConnection: ObservableObject {
         reconnectAttempts = 0
         reconnectTask?.cancel()
         reconnectTask = nil
+        isReconnecting = false
         await startConnection(to: rawAddress)
     }
 
     private func startConnection(to rawAddress: String) async {
         guard !isConnecting, !isConnected else { return }
         endConnection(keepStatus: true)
+        isReconnecting = false
         guard let attemptID = lifecycle.beginAttempt() else {
             failConnection("Could not start a new Brain connection attempt.", shouldReconnect: false)
             return
@@ -159,6 +161,7 @@ final class BrainConnection: ObservableObject {
 
     func disconnect(keepStatus: Bool = false) {
         automaticReconnectEnabled = false
+        isReconnecting = false
         reconnectEndpoint = nil
         reconnectAttempts = 0
         reconnectTask?.cancel()
@@ -203,6 +206,7 @@ final class BrainConnection: ObservableObject {
         guard reconnectTask == nil else { return }
         guard reconnectAttempts < maximumReconnectAttempts else {
             automaticReconnectEnabled = false
+            isReconnecting = false
             reconnectEndpoint = nil
             status = "Reconnect stopped after \(maximumReconnectAttempts) attempts. Tap Connect to retry."
             appendLine(.system, status)
@@ -210,6 +214,7 @@ final class BrainConnection: ObservableObject {
         }
 
         reconnectAttempts += 1
+        isReconnecting = true
         let exponent = min(reconnectAttempts - 1, 5)
         let multiplier = UInt64(1 << exponent)
         let delay = min(reconnectBaseNanoseconds * multiplier, 30_000_000_000)
@@ -226,6 +231,7 @@ final class BrainConnection: ObservableObject {
             }
             guard let self, self.automaticReconnectEnabled else { return }
             self.reconnectTask = nil
+            self.isReconnecting = false
             await self.startConnection(to: endpoint)
         }
     }
@@ -379,6 +385,7 @@ final class BrainConnection: ObservableObject {
 
             sessionID = newSessionID
             isConnected = true
+            isReconnecting = false
             reconnectAttempts = 0
             reconnectTask = nil
             handshakeTask?.cancel()
