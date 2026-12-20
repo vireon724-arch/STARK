@@ -4,6 +4,7 @@ import Foundation
 enum LocalAssistantFoundationTests {
     static func main() throws {
         try testLocalChatHistoryRoundTrip()
+        testInterruptedTurnRecovery()
         testToolPermissionsDefaultDeny()
         print("Local assistant foundation tests passed.")
     }
@@ -32,6 +33,37 @@ enum LocalAssistantFoundationTests {
 
         try LocalChatHistoryStore.clear()
         precondition(LocalChatHistoryStore.load().isEmpty, "Clear must remove persisted chat history.")
+    }
+
+    private static func testInterruptedTurnRecovery() {
+        let unanswered = [
+            LocalStoredChatLine(kind: .user, text: "Continue after restart")
+        ]
+        precondition(
+            LocalChatTurnRecovery.unansweredMessage(in: unanswered) == "Continue after restart",
+            "A trailing unanswered user turn should be recoverable."
+        )
+
+        let completed = unanswered + [
+            LocalStoredChatLine(kind: .assistant, text: "Recovered response")
+        ]
+        precondition(
+            LocalChatTurnRecovery.unansweredMessage(in: completed) == nil,
+            "A completed turn must not be offered for retry."
+        )
+
+        let multipleTurns = completed + [
+            LocalStoredChatLine(kind: .user, text: "Second question")
+        ]
+        precondition(
+            LocalChatTurnRecovery.unansweredMessage(in: multipleTurns) == "Second question",
+            "Recovery must select only the latest unanswered user turn."
+        )
+
+        precondition(
+            LocalChatTurnRecovery.unansweredMessage(in: []) == nil,
+            "An empty conversation has no turn to recover."
+        )
     }
 
     private static func testToolPermissionsDefaultDeny() {
