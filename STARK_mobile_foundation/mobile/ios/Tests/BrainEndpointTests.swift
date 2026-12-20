@@ -13,6 +13,8 @@ struct BrainEndpointTests {
         expectValid("ws://localhost:8765/v1/mobile-session")
         expectValid("ws://localhost:8765/v1/mobile-admin")
         expectValid("wss://brain.example.com/v1/mobile-admin")
+        expectValid("wss://brain.example.com/v1/mobile-pairing")
+        expectValid("ws://localhost:8765/v1/mobile-pairing")
         expectValid("ws://127.0.0.1:8765/v1/session")
         expectValid("ws://[::1]:8765/v1/session")
         expectValid("wss://brain.example.com/v1/session")
