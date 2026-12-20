@@ -169,6 +169,16 @@ enum LocalModelStore {
                 throw LocalBrainError.invalidDownload
             }
         }
+        #if os(iOS)
+        try manager.setAttributes(
+            [.protectionKey: FileProtectionType.complete],
+            ofItemAtPath: partialURL.path
+        )
+        var partialValues = URLResourceValues()
+        partialValues.isExcludedFromBackup = true
+        var protectedPartialURL = partialURL
+        try protectedPartialURL.setResourceValues(partialValues)
+        #endif
         let handle = try FileHandle(forWritingTo: partialURL)
         defer { try? handle.close() }
         if append {
