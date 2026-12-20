@@ -67,6 +67,8 @@ class PairingDatabaseLock:
         self._fd: int | None = None
 
     def acquire(self) -> None:
+        if self.path.is_symlink():
+            raise PermissionError("pairing host lock must not be a symlink")
         flags = os.O_CREAT | os.O_RDWR
         if hasattr(os, "O_NOFOLLOW"):
             flags |= os.O_NOFOLLOW
