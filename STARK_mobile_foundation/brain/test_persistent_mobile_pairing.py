@@ -62,6 +62,21 @@ class PersistentMobilePairingTests(unittest.TestCase):
         self.authority.approve_pairing_request(pending[0]["request_id"], device_id)
         return ticket, self.authority.take_approved_credential(ticket)
 
+    def test_redemption_is_bound_to_expected_device_id(self):
+        ticket = self.authority.create_pairing_ticket()
+        self.authority.request_pairing(ticket, "STARK iPad", "ipad_expected_01")
+        request_id = self.authority.list_pending_pairings()[0]["request_id"]
+        self.authority.approve_pairing_request(request_id, "ipad_expected_01")
+        with self.assertRaises(PersistentPairingError):
+            self.authority.take_approved_credential(
+                ticket, expected_device_id="ipad_wrong_02"
+            )
+        device_id, credential = self.authority.take_approved_credential(
+            ticket, expected_device_id="ipad_expected_01"
+        )
+        self.assertEqual(device_id, "ipad_expected_01")
+        self.assertEqual(len(credential), 32)
+
     def test_device_and_encrypted_credential_survive_restart(self):
         ticket, (device_id, credential) = self.pair()
         self.authority.close()
