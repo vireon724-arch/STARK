@@ -72,16 +72,25 @@ enum LocalModelStore {
             try FileManager.default.removeItem(at: destination)
         }
 
-        let filesystem = try FileManager.default.attributesOfFileSystem(
+        let partialURL = destination.appendingPathExtension("download-part")
+        let validatorURL = destination.appendingPathExtension("download-etag")
+        let manager = FileManager.default
+        let partialSize = ((try? manager.attributesOfItem(atPath: partialURL.path)[.size]) as? NSNumber)?.int64Value ?? 0
+        let validator = try? String(contentsOf: validatorURL, encoding: .utf8)
+        let resumableBytes = partialSize > 0 && validator?.isEmpty == false ? partialSize : 0
+        if partialSize > 0 && resumableBytes == 0 {
+            try? manager.removeItem(at: partialURL)
+            try? manager.removeItem(at: validatorURL)
+        }
+        let filesystem = try manager.attributesOfFileSystem(
             forPath: destination.deletingLastPathComponent().path
         )
         let availableBytes = (filesystem[.systemFreeSize] as? NSNumber)?.int64Value ?? 0
-        guard availableBytes >= 1_600_000_000 else {
+        let requiredBytes = max(0, 1_600_000_000 - resumableBytes)
+        guard availableBytes >= requiredBytes else {
             throw LocalBrainError.insufficientStorage
         }
 
-        let partialURL = destination.appendingPathExtension("download-part")
-        let validatorURL = destination.appendingPathExtension("download-etag")
         try await downloadModel(
             to: partialURL,
             validatorURL: validatorURL,
