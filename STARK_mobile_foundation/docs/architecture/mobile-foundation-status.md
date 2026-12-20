@@ -92,3 +92,12 @@ The adapter is not a live deployed service. The in-memory pairing authority is p
 - Pairing authority is in-memory only; no persistent encrypted registry, pairing request network route, operator approval UI, credential provisioning/rotation, or secure one-time credential transfer to iPad.
 - The mobile gateway route dispatcher is not installed into a deployed host process. There is no TLS/WSS deployment, host/origin allow-list, rate limiting, connection limits, or redacted audit-log pipeline.
 - Remote WSS/LAN and all computer-control capabilities remain disabled. Physical iPad testing is deferred until the host route and approved credential provisioning are integrated end-to-end.
+
+
+## Persistent host pairing registry checkpoint (2026-12-20)
+
+- Added `PersistentMobilePairingAuthority` backed by SQLite. Tickets are stored as hashes; device credentials are stored only as ciphertext through injected AEAD callbacks; challenges are stored as hashes and consumed once; approval, retrieval, challenge consumption, and revocation use explicit transactions.
+- The registry survives process restart and revocation survives restart. `MobileSessionAuthorizer` now accepts the persistent authority through the same interface as the in-memory test authority.
+- The first CI run #88 exposed an SQLite transaction-mode bug (`cannot start a transaction within a transaction`). The connection was corrected to explicit autocommit mode with explicit `BEGIN IMMEDIATE` transitions. A test that inspected the main database file directly was also corrected to inspect the credential ciphertext column, because WAL data may reside in the WAL file before checkpoint.
+- **Verification is pending:** the first run #88 failed, and the subsequent fixes have not yet been validated by a new GitHub Actions run. Do not mark this milestone CI-passed.
+- Production key management is still not supplied: the host must inject a reviewed AEAD implementation backed by an OS keychain/KMS/HSM. The test cipher is test-only. Host approval UI/API, secure one-time iPad provisioning, TLS/WSS deployment, and actual host integration remain outstanding.
