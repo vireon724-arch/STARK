@@ -31,7 +31,7 @@ _STARK_ORIGIN = "https://stark.local"
 
 def _ensure_private_state_directory(path: Path) -> None:
     requested = path.expanduser()
-    if requested.exists() and requested.is_symlink():
+    if requested.is_symlink():
         raise PermissionError("pairing state directory must not be a symlink")
     requested.mkdir(mode=0o700, parents=True, exist_ok=True)
     resolved = requested.resolve()
@@ -201,7 +201,7 @@ async def serve_with_pairing(
     hub = Hub(cfg, owner_token=owner_token)
 
     requested_db_path = Path(database_path).expanduser()
-    if requested_db_path.exists() and requested_db_path.is_symlink():
+    if requested_db_path.is_symlink():
         raise PermissionError("pairing database must not be a symlink")
     _ensure_private_state_directory(requested_db_path.parent)
     db_path = requested_db_path.resolve()
