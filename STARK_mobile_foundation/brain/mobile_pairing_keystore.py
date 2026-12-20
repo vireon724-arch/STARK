@@ -57,7 +57,10 @@ class PlatformPairingKeyStore:
                 )
             except Exception as exc:
                 # ERROR_NOT_FOUND is 1168. Do not mask other OS errors.
-                if getattr(exc, "winerror", None) == 1168:
+                code = getattr(exc, "winerror", None)
+                if code is None and getattr(exc, "args", None):
+                    code = exc.args[0] if isinstance(exc.args[0], int) else None
+                if code == 1168:
                     return None
                 raise RuntimeError("Windows Credential Manager read failed") from exc
             value = item.get("CredentialBlob")
@@ -127,7 +130,10 @@ class PlatformPairingKeyStore:
             try:
                 win32cred.CredDelete(self._target(account), win32cred.CRED_TYPE_GENERIC, 0)
             except Exception as exc:
-                if getattr(exc, "winerror", None) != 1168:
+                code = getattr(exc, "winerror", None)
+                if code is None and getattr(exc, "args", None):
+                    code = exc.args[0] if isinstance(exc.args[0], int) else None
+                if code != 1168:
                     raise RuntimeError("Windows Credential Manager delete failed") from exc
             return
 
