@@ -342,6 +342,10 @@ class PersistentMobilePairingAuthority:
         with self._lock:
             try:
                 self._db.execute("BEGIN IMMEDIATE")
+                self._db.execute(
+                    "DELETE FROM mobile_challenges WHERE expires_at<=?",
+                    (self._clock(),),
+                )
                 row = self._db.execute(
                     "SELECT 1 FROM mobile_devices WHERE device_id=? AND revoked=0",
                     (device_id,),
@@ -423,13 +427,18 @@ class PersistentMobilePairingAuthority:
             raise PersistentPairingError("secure owner challenge generation failed")
         nonce = nonce_bytes.hex()
         with self._lock:
+            now = self._clock()
+            self._db.execute(
+                "DELETE FROM owner_admin_challenges WHERE expires_at<=?",
+                (now,),
+            )
             self._db.execute(
                 "INSERT INTO owner_admin_challenges(nonce_hash,action,resource_id,expires_at) VALUES(?,?,?,?)",
                 (
                     hashlib.sha256(nonce.encode("ascii")).hexdigest(),
                     action,
                     resource_id,
-                    self._clock() + float(ttl_seconds),
+                    now + float(ttl_seconds),
                 ),
             )
         return nonce
