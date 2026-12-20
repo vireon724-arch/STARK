@@ -1,0 +1,53 @@
+# STARK finalization work plan
+
+This document is the acceptance ledger for the agreed iPad-first final development scope. It does not mark a feature complete merely because source code exists; each item must have implementation evidence and a defined verification gate.
+
+## 1. On-device Local AI Brain
+
+- [ ] Model download and installation with integrity verification, storage checks, recoverable failures, and user-visible progress.
+- [ ] Model lifecycle controls: load, unload, reload, and safe handling when the app becomes inactive or memory is constrained.
+- [ ] Offline inference path with no implicit network or cloud fallback.
+- [ ] Conversation context limits and predictable handling of long prompts.
+- [ ] Device-only verification on the target iPad: first download, airplane-mode response, response latency, peak memory, thermal behavior, battery impact, and repeated load/unload.
+
+## 2. Native Brain / Gateway
+
+- [ ] Native pairing request and explicit approval/rejection UI.
+- [ ] Pairing authority integrated with the host deployment; no public listener until TLS, origin, rate-limit, and key-management requirements are met.
+- [ ] Per-device credentials stored in iPad Keychain with device-only accessibility.
+- [ ] Persistent credential issuance, revocation, and reconnect behavior.
+- [ ] End-to-end authentication, replay prevention, session creation/closure, and revoked-device denial.
+
+## 3. Complete STARK Assistant
+
+- [ ] Durable, local-first chat history with bounded context and clear/delete controls.
+- [ ] Explicit local-versus-remote provider selection; remote use must be opt-in and disclose when data leaves the iPad.
+- [ ] Permission broker for tools: deny by default, least privilege, user confirmation for consequential actions, and auditable outcomes.
+- [ ] No computer-control, screen, audio, or accessibility action execution in this release unless separately reviewed and explicitly approved.
+- [ ] Recoverable offline errors, interrupted downloads, app suspension, and interrupted generations.
+
+## 4. Final app quality
+
+- [ ] Complete iPad layout, onboarding, empty/loading/error states, accessibility labels, and privacy disclosures.
+- [ ] Security review covering local data, Keychain, network boundaries, model provenance, prompt/tool boundaries, and logs.
+- [ ] Performance review for memory pressure, responsiveness, storage, and thermal behavior.
+- [ ] Final automated regression pass across Python gateway/authentication and Swift client code.
+- [ ] Physical iPad acceptance pass; simulator/CI results are not substitutes for device measurements.
+
+## Release gates and constraints
+
+- The local model currently selected in the implementation is Qwen3 1.7B Q4_K_M; its compatibility and real performance must be measured on the target iPad before release claims are made.
+- The SQLite pairing authority requires a reviewed production AEAD/key-management provider from the host. The test cipher is not production cryptography.
+- The mobile gateway is a host integration component, not a deployed public service. Remote/LAN access remains disabled until authenticated WSS deployment is reviewed.
+- CI builds configured with code signing disabled produce unsigned build products, not an installable IPA.
+- App Store distribution requires a valid signing/distribution setup. Physical-device testing and signing/distribution are separate gates.
+- Do not merge the draft pull requests or modify `main` without explicit user approval.
+
+## Status vocabulary
+
+- **Implemented**: code is present and reviewed.
+- **CI-verified**: relevant automated checks passed on the current commit.
+- **Device-verified**: measured on the target physical iPad.
+- **Release-ready**: all applicable implementation, security, CI, device, signing, and privacy gates passed.
+
+A feature must not be called complete based on implementation alone.
