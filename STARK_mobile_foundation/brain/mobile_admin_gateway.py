@@ -71,6 +71,13 @@ class MobileAdminGateway:
             if not isinstance(device_id, str) or not _ID.fullmatch(device_id):
                 raise ValueError("invalid device identifier")
             return action, device_id
+        if action == "key.rotate":
+            return action, "active"
+        if action == "key.retire":
+            key_id = data.get("key_id")
+            if not isinstance(key_id, str) or not re.fullmatch(r"[A-Za-z0-9._-]{1,64}", key_id):
+                raise ValueError("invalid pairing key identifier")
+            return action, key_id
         raise ValueError("unsupported owner operation")
 
     async def __call__(self, websocket: Any) -> None:
@@ -117,9 +124,18 @@ class MobileAdminGateway:
                 elif action == "pairing.reject":
                     self._admin.reject(nonce, proof, start["data"]["request_id"])
                     result = {"rejected": True}
-                else:
+                elif action == "device.revoke":
                     self._admin.revoke(nonce, proof, start["data"]["device_id"])
                     result = {"revoked": True}
+                elif action == "key.rotate":
+                    previous_key_id, active_key_id = self._admin.rotate_key(nonce, proof)
+                    result = {
+                        "previous_key_id": previous_key_id,
+                        "active_key_id": active_key_id,
+                    }
+                else:
+                    self._admin.retire_key(nonce, proof, start["data"]["key_id"])
+                    result = {"retired_key_id": start["data"]["key_id"]}
 
                 await self._send(websocket, "admin.result", {
                     "ok": True, "action": action, "result": result
