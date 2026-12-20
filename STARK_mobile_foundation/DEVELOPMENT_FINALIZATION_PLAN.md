@@ -4,7 +4,7 @@ This document is the acceptance ledger for the agreed iPad-first final developme
 
 ## 1. On-device Local AI Brain
 
-- [x] Explicit model download and installation with SHA-256 integrity verification and low-storage protection are implemented. Downloads now stream to a protected partial file, resume with HTTP Range plus a matching ETag validator, expose accessible progress, and verify the complete SHA-256 before installation. CI verification remains pending.
+- [x] Explicit model download and installation with SHA-256 integrity verification and low-storage protection are implemented. Downloads now stream to a protected partial file, resume with HTTP Range plus a matching ETag validator, expose accessible progress, and verify the complete SHA-256 before installation. The latest iOS CI workflow passed on commit `e1372148e1e9f32ca6a0edf0b7592d338df528e7`; physical download/recovery behavior still requires iPad verification.
 - [x] Model lifecycle controls: load, manual unload, reload without another download, unload on app background, and memory-pressure handling during preparation/generation are implemented with deferred safe unload. Failed llama.cpp initialization now releases the backend so retry does not double-initialize it. A restart now detects a trailing user message without an assistant reply and prompts the user to resend it; automatic generation continuation and device verification remain open.
 - [x] Offline inference path is implemented in the in-process llama.cpp engine; network access is used only by the explicit first-time model download. No cloud fallback is present.
 - [x] Conversation history is bounded and actual token count is checked against the model context window before inference.
