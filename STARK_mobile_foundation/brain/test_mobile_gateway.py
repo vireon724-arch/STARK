@@ -33,9 +33,10 @@ class FakeSession:
 
 
 class FakeWebSocket:
-    def __init__(self, incoming):
+    def __init__(self, incoming, on_challenge=None):
         self.request = SimpleNamespace(path="/v1/mobile-session")
         self.incoming = list(incoming)
+        self.on_challenge = on_challenge
         self.sent = []
         self.close_info = None
 
@@ -45,7 +46,10 @@ class FakeWebSocket:
         return self.incoming.pop(0)
 
     async def send(self, value):
-        self.sent.append(json.loads(value))
+        event = json.loads(value)
+        self.sent.append(event)
+        if event.get("type") == "auth.challenge" and self.on_challenge is not None:
+            self.incoming.extend(self.on_challenge(event["data"]))
 
     async def close(self, code=1000, reason=""):
         self.close_info = (code, reason)
@@ -83,25 +87,36 @@ class MobileGatewayTests(unittest.IsolatedAsyncioTestCase):
             session_factory=factory,
         )
 
+    def proof_reply(self, session_id, *, valid=True, events=()):
+        from mobile_device_auth import make_mobile_device_proof
+
+        def respond(challenge):
+            nonce = challenge["nonce"]
+            proof = make_mobile_device_proof(
+                self.credential, self.device_id, nonce, session_id
+            )
+            if not valid:
+                proof = "0" * 64
+            return [
+                msg("auth.proof", {"nonce": nonce, "proof": proof}),
+                msg("session.create", {
+                    "owner_token": "must-not-forward",
+                    "owner_proof": "must-not-forward",
+                    "mode": "drive",
+                    "capabilities": ["computer.input", "screen.capture"],
+                    "arbitrary_admin_field": True,
+                }),
+                *events,
+            ]
+
+        return respond
+
     async def _connect(self, events):
         session_id = "session_01"
-        nonce = self.authority.issue_challenge(self.device_id, session_id)
-        from mobile_device_auth import make_mobile_device_proof
-        proof = make_mobile_device_proof(
-            self.credential, self.device_id, nonce, session_id
+        ws = FakeWebSocket(
+            [msg("auth.start", {"device_id": self.device_id, "session_id": session_id})],
+            on_challenge=self.proof_reply(session_id, events=events),
         )
-        ws = FakeWebSocket([
-            msg("auth.start", {"device_id": self.device_id, "session_id": session_id}),
-            msg("auth.proof", {"nonce": nonce, "proof": proof}),
-            msg("session.create", {
-                "owner_token": "must-not-forward",
-                "owner_proof": "must-not-forward",
-                "mode": "drive",
-                "capabilities": ["computer.input", "screen.capture"],
-                "arbitrary_admin_field": True,
-            }),
-            *events,
-        ])
         await self.gateway(ws)
         return ws
 
@@ -143,16 +158,11 @@ class MobileGatewayTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(ws.close_info)
 
     async def test_invalid_proof_never_constructs_a_freefall_session(self):
-        ws = FakeWebSocket([
-            msg("auth.start", {
-                "device_id": self.device_id,
-                "session_id": "session_invalid",
-            }),
-            msg("auth.proof", {
-                "nonce": "a" * 64,
-                "proof": "0" * 64,
-            }),
-        ])
+        session_id = "session_invalid"
+        ws = FakeWebSocket(
+            [msg("auth.start", {"device_id": self.device_id, "session_id": session_id})],
+            on_challenge=self.proof_reply(session_id, valid=False),
+        )
         await self.gateway(ws)
         self.assertEqual(self.sessions, [])
         self.assertEqual(ws.close_info[0], 1008)
@@ -187,11 +197,7 @@ class MobileGatewayTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(mobile_ws.close_info[0], 1008)
 
     async def test_revocation_closes_active_socket(self):
-        # Keep the post-auth iterator open until revoke is requested.
         session_id = "session_01"
-        nonce = self.authority.issue_challenge(self.device_id, session_id)
-        from mobile_device_auth import make_mobile_device_proof
-        proof = make_mobile_device_proof(self.credential, self.device_id, nonce, session_id)
         entered = asyncio.Event()
         release = asyncio.Event()
 
@@ -203,11 +209,10 @@ class MobileGatewayTests(unittest.IsolatedAsyncioTestCase):
                 await release.wait()
                 raise StopAsyncIteration
 
-        ws = HeldWebSocket([
-            msg("auth.start", {"device_id": self.device_id, "session_id": session_id}),
-            msg("auth.proof", {"nonce": nonce, "proof": proof}),
-            msg("session.create", {}),
-        ])
+        ws = HeldWebSocket(
+            [msg("auth.start", {"device_id": self.device_id, "session_id": session_id})],
+            on_challenge=self.proof_reply(session_id),
+        )
         task = asyncio.create_task(self.gateway(ws))
         await entered.wait()
         await self.gateway.revoke_device(self.device_id)
