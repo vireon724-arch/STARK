@@ -1,6 +1,6 @@
 # STARK production pairing integration contract
 
-Status: design contract only — **not an implementation** and not authorization to expose the Gateway.
+Status: partially implemented. The AES-256-GCM envelope and macOS Keychain / Windows Credential Manager adapters are now present, but the owner-admin API, native approval UI, redemption transport, and Gateway deployment integration remain incomplete. This is not authorization to expose the Gateway.
 
 This document defines the minimum interfaces and security gates for replacing the test-only pairing cipher and connecting the persistent pairing authority to a real host deployment. No production endpoint, cryptographic provider, pairing UI, or network listener is enabled by this document.
 
