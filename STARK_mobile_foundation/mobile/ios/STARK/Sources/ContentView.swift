@@ -46,11 +46,11 @@ struct ContentView: View {
             Button {
                 Task { await brain.connect(to: endpoint) }
             } label: {
-                Label("Connect to local development Brain", systemImage: "bolt.horizontal.circle")
+                Label(brain.isConnecting ? "Connecting…" : "Connect to local development Brain", systemImage: "bolt.horizontal.circle")
                     .frame(maxWidth: .infinity)
             }
             .buttonStyle(.borderedProminent)
-            .disabled(brain.isConnected)
+            .disabled(brain.isConnected || brain.isConnecting)
             Text("Remote and LAN connections stay disabled until the authenticated WSS gateway is implemented.")
                 .font(.caption2)
                 .foregroundStyle(.secondary)
