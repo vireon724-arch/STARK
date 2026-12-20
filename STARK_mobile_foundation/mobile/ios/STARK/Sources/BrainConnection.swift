@@ -27,9 +27,12 @@ final class BrainConnection: ObservableObject {
     private var receiveTask: Task<Void, Never>?
     private var handshakeTask: Task<Void, Never>?
     private var sessionID: String?
+    private var connectionAttemptID: UUID?
 
     func connect(to rawAddress: String) async {
         disconnect()
+        let attemptID = UUID()
+        connectionAttemptID = attemptID
         status = "Checking endpoint…"
 
         do {
@@ -63,6 +66,7 @@ final class BrainConnection: ObservableObject {
                 using: task
             )
 
+            guard connectionAttemptID == attemptID, socket === task else { return }
             status = "Waiting for Brain handshake…"
             handshakeTask = Task { [weak self, weak task] in
                 do {
@@ -80,6 +84,7 @@ final class BrainConnection: ObservableObject {
                 self.appendLine(.system, self.status)
             }
         } catch {
+            guard connectionAttemptID == attemptID else { return }
             disconnect(keepStatus: true)
             status = error.localizedDescription
             appendLine(.system, status)
@@ -106,6 +111,7 @@ final class BrainConnection: ObservableObject {
             guard socket === task else { return }
             appendLine(.user, clean)
         } catch {
+            guard socket === task else { return }
             let message = "Send failed: \(error.localizedDescription)"
             disconnect(keepStatus: true)
             status = message
@@ -122,6 +128,7 @@ final class BrainConnection: ObservableObject {
 
         socket?.cancel(with: .normalClosure, reason: nil)
         socket = nil
+        connectionAttemptID = nil
         sessionID = nil
         isConnected = false
 
@@ -281,6 +288,7 @@ final class BrainConnection: ObservableObject {
                         using: task
                     )
                 } catch {
+                    guard socket === task else { return }
                     let message = "Could not reject proposed commands: \(error.localizedDescription)"
                     disconnect(keepStatus: true)
                     status = message
