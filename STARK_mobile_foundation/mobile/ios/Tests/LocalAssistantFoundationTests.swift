@@ -49,6 +49,8 @@ enum LocalAssistantFoundationTests {
         }
 
         let invalidRequest = STARKToolActionRequest(capability: .webLookup, summary: "   ")
-        precondition(invalidRequest == nil, "Empty action summaries must be rejected.")
+        if case .some = invalidRequest {
+            preconditionFailure("Empty action summaries must be rejected.")
+        }
     }
 }
