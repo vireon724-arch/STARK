@@ -49,6 +49,13 @@ class OwnerAdminAuditLog:
             "outcome": outcome,
         }, separators=(",", ":")) + "\n"
         with self._lock:
+            if self.path.exists() and self.path.stat().st_size >= 1_048_576:
+                for index in range(4, 0, -1):
+                    source = self.path.with_name(self.path.name + f".{index}")
+                    destination = self.path.with_name(self.path.name + f".{index + 1}")
+                    if source.exists():
+                        os.replace(source, destination)
+                os.replace(self.path, self.path.with_name(self.path.name + ".1"))
             flags = os.O_WRONLY | os.O_APPEND | os.O_CREAT
             if hasattr(os, "O_NOFOLLOW"):
                 flags |= os.O_NOFOLLOW
@@ -56,7 +63,12 @@ class OwnerAdminAuditLog:
             try:
                 if os.name == "posix":
                     os.fchmod(fd, 0o600)
-                os.write(fd, record.encode("utf-8"))
+                remaining = memoryview(record.encode("utf-8"))
+                while remaining:
+                    written = os.write(fd, remaining)
+                    if written <= 0:
+                        raise OSError("audit log write failed")
+                    remaining = remaining[written:]
                 os.fsync(fd)
             finally:
                 os.close(fd)
