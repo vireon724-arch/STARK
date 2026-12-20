@@ -116,6 +116,31 @@ class PersistentMobilePairingTests(unittest.TestCase):
         with self.assertRaises(PersistentPairingError):
             self.authority.issue_challenge(device_id, "session_03")
 
+    def test_ticket_cannot_be_submitted_twice_or_with_invalid_device_id(self):
+        ticket = self.authority.create_pairing_ticket()
+        with self.assertRaises(PersistentPairingError):
+            self.authority.request_pairing(ticket, "STARK iPad", "invalid/device")
+        self.authority.request_pairing(ticket, "STARK iPad", "ipad_once_01")
+        with self.assertRaises(PersistentPairingError):
+            self.authority.request_pairing(ticket, "Second request", "ipad_once_02")
+        self.assertEqual(
+            [item["device_id"] for item in self.authority.list_pending_pairings()],
+            ["ipad_once_01"],
+        )
+
+    def test_expired_challenge_is_consumed_and_rejected(self):
+        _, (device_id, credential) = self.pair()
+        nonce = self.authority.issue_challenge(device_id, "session_expired")
+        proof = make_mobile_device_proof(credential, device_id, nonce, "session_expired")
+        self.now += 31
+        self.assertFalse(
+            self.authority.verify_challenge(device_id, "session_expired", nonce, proof)
+        )
+        self.now -= 31
+        self.assertFalse(
+            self.authority.verify_challenge(device_id, "session_expired", nonce, proof)
+        )
+
     def test_ciphertext_authentication_failure_rejects_credential(self):
         _, (device_id, credential) = self.pair()
         with sqlite3.connect(self.path) as db:
