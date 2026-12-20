@@ -208,14 +208,20 @@ class MobileGateway:
 
 
 
-def make_websocket_router(hub: Any, gateway: MobileGateway | None = None) -> Callable[[Any], Any]:
-    """Preserve the upstream desktop route; mobile is denied unless explicitly wired."""
+def make_websocket_router(
+    hub: Any,
+    gateway: MobileGateway | None = None,
+    admin_gateway: Any | None = None,
+) -> Callable[[Any], Any]:
+    """Preserve desktop routing; mobile/admin routes are opt-in and fail closed."""
     async def route(websocket: Any) -> None:
         path = getattr(getattr(websocket, "request", None), "path", None)
         if path == "/v1/session":
             await hub.websocket(websocket)
         elif path == _ROUTE and gateway is not None:
             await gateway(websocket)
+        elif path == "/v1/mobile-admin" and admin_gateway is not None:
+            await admin_gateway(websocket)
         else:
             await websocket.close(1008, "route unavailable")
     return route
