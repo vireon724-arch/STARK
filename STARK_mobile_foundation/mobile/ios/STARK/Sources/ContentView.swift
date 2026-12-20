@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct ContentView: View {
+    @Environment(\.scenePhase) private var scenePhase
     @StateObject private var brain = LocalBrainService()
     @State private var draft = ""
     @AppStorage("stark.hasSeenLocalOnboarding") private var hasSeenLocalOnboarding = false
@@ -42,6 +43,11 @@ struct ContentView: View {
             }
             .onAppear {
                 showOnboarding = !hasSeenLocalOnboarding
+            }
+            .onChange(of: scenePhase) { _, phase in
+                if phase == .background {
+                    Task { await brain.unloadLocalBrain() }
+                }
             }
         }
     }
