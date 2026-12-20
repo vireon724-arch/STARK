@@ -1,0 +1,97 @@
+import unittest
+
+from mobile_pairing_state import InMemoryMobilePairingAuthority, PairingStateError
+
+
+class MobilePairingStateTests(unittest.TestCase):
+    def setUp(self):
+        self.now = 100.0
+        self.authority = InMemoryMobilePairingAuthority(
+            ticket_ttl_seconds=60,
+            challenge_ttl_seconds=30,
+            clock=lambda: self.now,
+            random_bytes=lambda n: b"\x5a" * n,
+        )
+
+    def approved_device(self, device_id="ipad_01"):
+        ticket = self.authority.create_pairing_ticket()
+        self.authority.request_pairing(ticket, "STARK iPad")
+        self.authority.approve_pairing(ticket, device_id)
+        returned_id, credential = self.authority.take_approved_credential(ticket)
+        self.assertEqual(returned_id, device_id)
+        self.assertEqual(len(credential), 32)
+        return device_id
+
+    def test_pairing_requires_request_and_explicit_approval(self):
+        ticket = self.authority.create_pairing_ticket()
+        with self.assertRaises(PairingStateError):
+            self.authority.take_approved_credential(ticket)
+        self.authority.request_pairing(ticket, "STARK iPad")
+        self.authority.approve_pairing(ticket, "ipad_01")
+        self.assertEqual(self.authority.take_approved_credential(ticket)[0], "ipad_01")
+
+    def test_ticket_is_single_use(self):
+        ticket = self.authority.create_pairing_ticket()
+        self.authority.request_pairing(ticket, "STARK iPad")
+        self.authority.approve_pairing(ticket, "ipad_01")
+        self.authority.take_approved_credential(ticket)
+        with self.assertRaises(PairingStateError):
+            self.authority.take_approved_credential(ticket)
+
+    def test_expired_ticket_fails_closed(self):
+        ticket = self.authority.create_pairing_ticket()
+        self.now += 61
+        with self.assertRaises(PairingStateError):
+            self.authority.request_pairing(ticket, "STARK iPad")
+
+    def test_authentication_challenge_is_bound_and_single_use(self):
+        device_id = self.approved_device()
+        session_id = "session_123"
+        nonce = self.authority.issue_challenge(device_id, session_id)
+        proof = self.authority.make_proof_for_test(device_id, nonce, session_id)
+        self.assertTrue(
+            self.authority.verify_challenge(device_id, session_id, nonce, proof)
+        )
+        self.assertFalse(
+            self.authority.verify_challenge(device_id, session_id, nonce, proof)
+        )
+
+    def test_wrong_session_cannot_consume_another_sessions_challenge(self):
+        device_id = self.approved_device()
+        nonce = self.authority.issue_challenge(device_id, "session_123")
+        proof = self.authority.make_proof_for_test(device_id, nonce, "session_123")
+        self.assertFalse(
+            self.authority.verify_challenge(device_id, "other_session", nonce, proof)
+        )
+        self.assertTrue(
+            self.authority.verify_challenge(device_id, "session_123", nonce, proof)
+        )
+
+    def test_expired_challenge_fails(self):
+        device_id = self.approved_device()
+        session_id = "session_123"
+        nonce = self.authority.issue_challenge(device_id, session_id)
+        proof = self.authority.make_proof_for_test(device_id, nonce, session_id)
+        self.now += 31
+        self.assertFalse(
+            self.authority.verify_challenge(device_id, session_id, nonce, proof)
+        )
+
+    def test_revoked_device_cannot_authenticate_or_get_challenge(self):
+        device_id = self.approved_device()
+        self.authority.revoke_device(device_id)
+        with self.assertRaises(PairingStateError):
+            self.authority.issue_challenge(device_id, "session_123")
+
+    def test_malformed_ticket_and_duplicate_device_are_rejected(self):
+        with self.assertRaises(PairingStateError):
+            self.authority.request_pairing("bad", "STARK iPad")
+        self.approved_device()
+        ticket = self.authority.create_pairing_ticket()
+        self.authority.request_pairing(ticket, "Second iPad")
+        with self.assertRaises(PairingStateError):
+            self.authority.approve_pairing(ticket, "ipad_01")
+
+
+if __name__ == "__main__":
+    unittest.main()
