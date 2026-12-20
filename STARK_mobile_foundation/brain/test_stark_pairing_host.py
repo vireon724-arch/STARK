@@ -131,6 +131,12 @@ class StarkPairingHostTests(unittest.IsolatedAsyncioTestCase):
         await self.components.router(approve_socket)
         self.assertTrue(approve_socket.sent[-1]["data"]["result"]["approved"])
 
+        devices_socket = AdminWebSocket("device.list", {"action": "device.list"})
+        await self.components.router(devices_socket)
+        devices = devices_socket.sent[-1]["data"]["result"]["devices"]
+        self.assertEqual(len(devices), 1)
+        self.assertEqual(devices[0]["device_id"], device_id)
+
         redeem_socket = EnrollmentWebSocket("pairing.redeem", {
             "ticket": ticket,
             "device_id": device_id,
@@ -158,6 +164,9 @@ class StarkPairingHostTests(unittest.IsolatedAsyncioTestCase):
         await self.components.router(revoke_socket)
         self.assertEqual(active_socket.closed, (1008, "mobile device revoked"))
         self.assertFalse(self.authority.is_device_active(device_id))
+        devices_socket = AdminWebSocket("device.list", {"action": "device.list"})
+        await self.components.router(devices_socket)
+        self.assertEqual(devices_socket.sent[-1]["data"]["result"]["devices"], [])
 
         replay_socket = EnrollmentWebSocket("pairing.redeem", {
             "ticket": ticket,
