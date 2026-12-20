@@ -51,10 +51,16 @@ class MobileAdminGateway:
     def _request_scope(data: dict[str, Any]) -> tuple[str, str]:
         action = data.get("action")
         if action == "ticket.create":
+            if set(data) != {"action"}:
+                raise ValueError("invalid ticket request")
             return action, "new"
         if action == "pairing.list":
+            if set(data) != {"action"}:
+                raise ValueError("invalid list request")
             return action, "pending"
         if action == "pairing.approve":
+            if set(data) != {"action", "request_id", "device_id"}:
+                raise ValueError("invalid approval request")
             request_id, device_id = data.get("request_id"), data.get("device_id")
             if not isinstance(request_id, str) or not _REQUEST_ID.fullmatch(request_id):
                 raise ValueError("invalid pairing request")
@@ -62,18 +68,26 @@ class MobileAdminGateway:
                 raise ValueError("invalid device identifier")
             return action, request_id + ":" + device_id
         if action == "pairing.reject":
+            if set(data) != {"action", "request_id"}:
+                raise ValueError("invalid rejection request")
             request_id = data.get("request_id")
             if not isinstance(request_id, str) or not _REQUEST_ID.fullmatch(request_id):
                 raise ValueError("invalid pairing request")
             return action, request_id
         if action == "device.revoke":
+            if set(data) != {"action", "device_id"}:
+                raise ValueError("invalid revocation request")
             device_id = data.get("device_id")
             if not isinstance(device_id, str) or not _ID.fullmatch(device_id):
                 raise ValueError("invalid device identifier")
             return action, device_id
         if action == "key.rotate":
+            if set(data) != {"action"}:
+                raise ValueError("invalid key rotation request")
             return action, "active"
         if action == "key.retire":
+            if set(data) != {"action", "key_id"}:
+                raise ValueError("invalid key retirement request")
             key_id = data.get("key_id")
             if not isinstance(key_id, str) or not re.fullmatch(r"[A-Za-z0-9._-]{1,64}", key_id):
                 raise ValueError("invalid pairing key identifier")
@@ -104,7 +118,8 @@ class MobileAdminGateway:
                 proof_data = proof_event["data"]
                 proof = proof_data.get("proof") if proof_event["type"] == "admin.proof" else None
                 if (
-                    proof_data.get("nonce") != nonce
+                    set(proof_data) != {"nonce", "action", "resource_id", "proof"}
+                    or proof_data.get("nonce") != nonce
                     or proof_data.get("action") != action
                     or proof_data.get("resource_id") != resource_id
                 ):
