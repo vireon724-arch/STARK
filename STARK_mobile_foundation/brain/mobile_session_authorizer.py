@@ -28,6 +28,15 @@ class MobileSessionAuthorizer:
     def __init__(self, authority: InMemoryMobilePairingAuthority):
         self._authority = authority
 
+    def issue_challenge(self, device_id: str, session_id: str) -> str:
+        return self._authority.issue_challenge(device_id, session_id)
+
+    def is_device_active(self, device_id: str) -> bool:
+        return self._authority.is_device_active(device_id)
+
+    def revoke_device(self, device_id: str) -> None:
+        self._authority.revoke_device(device_id)
+
     def authorize(
         self,
         *,
