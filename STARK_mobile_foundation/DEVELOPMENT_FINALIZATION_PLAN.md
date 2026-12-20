@@ -14,8 +14,8 @@ This document is the acceptance ledger for the agreed iPad-first final developme
 
 - [ ] Native pairing request and explicit approval/rejection UI.
 - [ ] Pairing authority integrated with the host deployment; no public listener until TLS, origin, rate-limit, and key-management requirements are met.
-- [ ] Per-device credentials stored in iPad Keychain with device-only accessibility.
-- [ ] Persistent credential issuance, revocation, and reconnect behavior.
+- [x] Per-device credentials stored in iPad Keychain with device-only accessibility; the client now enforces exactly 32 bytes (256 bits), non-synchronizable, device-only storage. Pairing transport and redemption remain open.
+- [ ] Persistent credential issuance, revocation, and reconnect behavior. Pairing requests now bind the requesting iPad's device ID, and host approval cannot substitute a different ID; regression coverage was added but is not yet CI-verified.
 - [ ] End-to-end authentication, replay prevention, session creation/closure, and revoked-device denial.
 
 ## 3. Complete STARK Assistant
