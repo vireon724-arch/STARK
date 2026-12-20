@@ -28,4 +28,4 @@ jobs:
         shell: pwsh
         run: |
           $env:PYTHONPATH = "STARK_mobile_foundation/brain"
-          python -m unittest -v test_mobile_pairing_windows_keystore.py
+          python -m unittest -v test_mobile_pairing_windows_keystore
