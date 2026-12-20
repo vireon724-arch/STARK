@@ -71,6 +71,15 @@ struct BrainOwnerProofTests {
             ) == nil,
             "Credentials shorter than 256 bits must be rejected."
         )
+        expect(
+            BrainMobileDeviceProof.makeProof(
+                credential: Data(repeating: 0x42, count: 48),
+                deviceID: "ipad_01",
+                nonce: nonce,
+                sessionID: "session_123"
+            ) == nil,
+            "Credentials longer than the fixed 256-bit format must be rejected."
+        )
     }
 
     private static func testNonceGeneration() throws {
