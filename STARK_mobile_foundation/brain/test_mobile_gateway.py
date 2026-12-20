@@ -209,6 +209,19 @@ class MobileGatewayTests(unittest.IsolatedAsyncioTestCase):
                 await release.wait()
                 raise StopAsyncIteration
 
+            async def close(self, code=1000, reason=""):
+                # A real close handshake can wait for the handler to unwind.
+                # Prove revoke_device does not hold the handler's cleanup lock
+                # while awaiting that handshake.
+                acquired = False
+                try:
+                    await asyncio.wait_for(self.gateway._lock.acquire(), timeout=0.5)
+                    acquired = True
+                    self.gateway._lock.release()
+                except asyncio.TimeoutError:
+                    raise AssertionError("gateway lock held during websocket close")
+                await super().close(code, reason)
+
         ws = HeldWebSocket(
             [msg("auth.start", {"device_id": self.device_id, "session_id": session_id})],
             on_challenge=self.proof_reply(session_id),
