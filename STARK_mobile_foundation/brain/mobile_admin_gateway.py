@@ -1,0 +1,152 @@
+"""Owner-authenticated pairing administration WebSocket route.
+
+The embedding host must expose this route only through an authenticated,
+confidential transport and must apply connection/rate limits before dispatch.
+No route is enabled unless an OwnerPairingAdmin instance is explicitly passed
+to the router.
+"""
+from __future__ import annotations
+
+import asyncio
+import json
+import re
+from typing import Any
+
+from owner_pairing_admin import OwnerPairingAdmin
+
+_ROUTE = "/v1/mobile-admin"
+_MAX_MESSAGE_BYTES = 16 * 1024
+_ID = re.compile(r"^[A-Za-z0-9_-]{1,128}$")
+_REQUEST_ID = re.compile(r"^[0-9a-f]{64}$")
+
+
+class MobileAdminGateway:
+    def __init__(self, admin: OwnerPairingAdmin):
+        if admin is None:
+            raise ValueError("owner-authenticated pairing administration is required")
+        self._admin = admin
+
+    @staticmethod
+    def _decode(raw: Any) -> dict[str, Any]:
+        if not isinstance(raw, str) or len(raw.encode("utf-8")) > _MAX_MESSAGE_BYTES:
+            raise ValueError("invalid admin message")
+        value = json.loads(raw)
+        if (
+            not isinstance(value, dict)
+            or set(value) != {"type", "data"}
+            or not isinstance(value.get("type"), str)
+            or not isinstance(value.get("data"), dict)
+        ):
+            raise ValueError("invalid admin envelope")
+        return value
+
+    @staticmethod
+    async def _send(websocket: Any, kind: str, data: dict[str, Any]) -> None:
+        await websocket.send(json.dumps(
+            {"type": kind, "data": data}, separators=(",", ":")
+        ))
+
+    @staticmethod
+    def _request_scope(data: dict[str, Any]) -> tuple[str, str]:
+        action = data.get("action")
+        if action == "ticket.create":
+            return action, "new"
+        if action == "pairing.list":
+            return action, "pending"
+        if action == "pairing.approve":
+            request_id, device_id = data.get("request_id"), data.get("device_id")
+            if not isinstance(request_id, str) or not _REQUEST_ID.fullmatch(request_id):
+                raise ValueError("invalid pairing request")
+            if not isinstance(device_id, str) or not _ID.fullmatch(device_id):
+                raise ValueError("invalid device identifier")
+            return action, request_id + ":" + device_id
+        if action == "pairing.reject":
+            request_id = data.get("request_id")
+            if not isinstance(request_id, str) or not _REQUEST_ID.fullmatch(request_id):
+                raise ValueError("invalid pairing request")
+            return action, request_id
+        if action == "device.revoke":
+            device_id = data.get("device_id")
+            if not isinstance(device_id, str) or not _ID.fullmatch(device_id):
+                raise ValueError("invalid device identifier")
+            return action, device_id
+        raise ValueError("unsupported owner operation")
+
+    async def __call__(self, websocket: Any) -> None:
+        if getattr(getattr(websocket, "request", None), "path", None) != _ROUTE:
+            await websocket.close(1008, "admin route only")
+            return
+        try:
+            async with asyncio.timeout(10):
+                start = self._decode(await websocket.recv())
+                if start["type"] != "admin.start":
+                    raise ValueError("owner authorization required")
+                action, resource_id = self._request_scope(start["data"])
+                nonce = self._admin.issue_challenge(action, resource_id)
+                await self._send(websocket, "admin.challenge", {
+                    "action": action,
+                    "resource_id": resource_id,
+                    "nonce": nonce,
+                })
+
+                proof_event = self._decode(await websocket.recv())
+                proof_data = proof_event["data"]
+                proof = proof_data.get("proof") if proof_event["type"] == "admin.proof" else None
+                if (
+                    proof_data.get("nonce") != nonce
+                    or proof_data.get("action") != action
+                    or proof_data.get("resource_id") != resource_id
+                ):
+                    proof = "invalid"
+
+                result: dict[str, Any]
+                if action == "ticket.create":
+                    ticket = self._admin.create_ticket(nonce, proof)
+                    result = {"ticket": ticket}
+                elif action == "pairing.list":
+                    result = {"pending": self._admin.list_pending(nonce, proof)}
+                elif action == "pairing.approve":
+                    self._admin.approve(
+                        nonce, proof, start["data"]["request_id"], start["data"]["device_id"]
+                    )
+                    result = {"approved": True}
+                elif action == "pairing.reject":
+                    self._admin.reject(nonce, proof, start["data"]["request_id"])
+                    result = {"rejected": True}
+                else:
+                    self._admin.revoke(nonce, proof, start["data"]["device_id"])
+                    result = {"revoked": True}
+
+                await self._send(websocket, "admin.result", {
+                    "ok": True, "action": action, "result": result
+                })
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            # Never disclose whether a request, device, or owner token exists.
+            try:
+                await websocket.close(1008, "owner administration rejected")
+            except Exception:
+                pass
+
+
+def make_stark_websocket_router(
+    hub: Any,
+    mobile_gateway: Any | None = None,
+    admin_gateway: MobileAdminGateway | None = None,
+):
+    """Route desktop, mobile, and owner-admin traffic without role mixing."""
+    from mobile_gateway import _ROUTE as MOBILE_ROUTE
+
+    async def route(websocket: Any) -> None:
+        path = getattr(getattr(websocket, "request", None), "path", None)
+        if path == "/v1/session":
+            await hub.websocket(websocket)
+        elif path == MOBILE_ROUTE and mobile_gateway is not None:
+            await mobile_gateway(websocket)
+        elif path == _ROUTE and admin_gateway is not None:
+            await admin_gateway(websocket)
+        else:
+            await websocket.close(1008, "route unavailable")
+
+    return route
