@@ -257,6 +257,8 @@ struct PairingAdminView: View {
                     ticket: pairingTicket.trimmingCharacters(in: .whitespacesAndNewlines),
                     deviceID: deviceID
                 )
+                pairingTicket = ""
+                newTicket = nil
                 status = "Credential stored in this iPad's Keychain. The device is paired."
             } catch PairingEnrollmentError.credentialStorageFailed {
                 if hasStoredOwnerToken {
