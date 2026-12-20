@@ -76,9 +76,20 @@ enum LocalModelStore {
         let validatorURL = destination.appendingPathExtension("download-etag")
         let manager = FileManager.default
         let partialSize = ((try? manager.attributesOfItem(atPath: partialURL.path)[.size]) as? NSNumber)?.int64Value ?? 0
+        var partialIsComplete = false
+        if partialSize > 1_000_000_000 {
+            let partialDigest = try await Task.detached(priority: .utility) {
+                try sha256(of: partialURL)
+            }.value
+            partialIsComplete = partialDigest == LocalModelCatalog.sha256
+            if !partialIsComplete {
+                try? manager.removeItem(at: partialURL)
+                try? manager.removeItem(at: validatorURL)
+            }
+        }
         let validator = try? String(contentsOf: validatorURL, encoding: .utf8)
         let resumableBytes = partialSize > 0 && validator?.isEmpty == false ? partialSize : 0
-        if partialSize > 0 && resumableBytes == 0 {
+        if partialSize > 0 && resumableBytes == 0 && !partialIsComplete {
             try? manager.removeItem(at: partialURL)
             try? manager.removeItem(at: validatorURL)
         }
@@ -86,17 +97,19 @@ enum LocalModelStore {
             forPath: destination.deletingLastPathComponent().path
         )
         let availableBytes = (filesystem[.systemFreeSize] as? NSNumber)?.int64Value ?? 0
-        let requiredBytes = max(0, 1_600_000_000 - resumableBytes)
+        let requiredBytes = partialIsComplete ? 0 : max(0, 1_600_000_000 - resumableBytes)
         guard availableBytes >= requiredBytes else {
             throw LocalBrainError.insufficientStorage
         }
 
-        try await downloadModel(
-            to: partialURL,
-            validatorURL: validatorURL,
-            progress: progress,
-            allowRestart: true
-        )
+        if !partialIsComplete {
+            try await downloadModel(
+                to: partialURL,
+                validatorURL: validatorURL,
+                progress: progress,
+                allowRestart: true
+            )
+        }
         let digest = try await Task.detached(priority: .utility) {
             try sha256(of: partialURL)
         }.value
