@@ -1,6 +1,7 @@
 import hashlib
 import hmac
 import os
+import sqlite3
 import tempfile
 import unittest
 
@@ -105,11 +106,14 @@ class PersistentMobilePairingTests(unittest.TestCase):
             self.authority.issue_challenge(device_id, "session_03")
 
     def test_ciphertext_authentication_failure_rejects_credential(self):
-        _, (device_id, _) = self.pair()
-        with open(self.path, "r+b") as handle:
-            content = handle.read()
-            offset = content.find(b"ipad_persistent_01")
-            self.assertGreaterEqual(offset, 0)
+        _, (device_id, credential) = self.pair()
+        with sqlite3.connect(self.path) as db:
+            ciphertext = db.execute(
+                "SELECT credential_ciphertext FROM mobile_devices WHERE device_id=?",
+                (device_id,),
+            ).fetchone()[0]
+        self.assertNotIn(credential, ciphertext)
+        self.assertNotEqual(ciphertext, credential)
         # A wrong external key/provider must fail closed when decrypting.
         def wrong_decrypt(ciphertext, aad):
             raise ValueError("key unavailable or authentication failed")
