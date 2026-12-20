@@ -62,7 +62,7 @@ enum LocalModelStore {
         return directory.appendingPathComponent(LocalModelCatalog.fileName)
     }
 
-    static func installIfNeeded() async throws -> URL {
+    static func installIfNeeded(progress: @escaping (Double) -> Void) async throws -> URL {
         let destination = try modelURL()
         if FileManager.default.fileExists(atPath: destination.path) {
             let digest = try await Task.detached(priority: .utility) {
@@ -76,30 +76,132 @@ enum LocalModelStore {
             forPath: destination.deletingLastPathComponent().path
         )
         let availableBytes = (filesystem[.systemFreeSize] as? NSNumber)?.int64Value ?? 0
-        // Leave headroom for the temporary download, installed model, and app operation.
         guard availableBytes >= 1_600_000_000 else {
             throw LocalBrainError.insufficientStorage
         }
 
-        let (temporaryURL, response) = try await URLSession.shared.download(from: LocalModelCatalog.downloadURL)
-        guard (response as? HTTPURLResponse)?.statusCode == 200 else {
-            try? FileManager.default.removeItem(at: temporaryURL)
-            throw LocalBrainError.invalidDownload
-        }
-
+        let partialURL = destination.appendingPathExtension("download-part")
+        let validatorURL = destination.appendingPathExtension("download-etag")
+        try await downloadModel(
+            to: partialURL,
+            validatorURL: validatorURL,
+            progress: progress,
+            allowRestart: true
+        )
         let digest = try await Task.detached(priority: .utility) {
-            try sha256(of: temporaryURL)
+            try sha256(of: partialURL)
         }.value
         guard digest == LocalModelCatalog.sha256 else {
-            try? FileManager.default.removeItem(at: temporaryURL)
+            try? FileManager.default.removeItem(at: partialURL)
+            try? FileManager.default.removeItem(at: validatorURL)
             throw LocalBrainError.checksumMismatch
         }
-
         if FileManager.default.fileExists(atPath: destination.path) {
             try FileManager.default.removeItem(at: destination)
         }
-        try FileManager.default.moveItem(at: temporaryURL, to: destination)
+        try FileManager.default.moveItem(at: partialURL, to: destination)
+        try? FileManager.default.removeItem(at: validatorURL)
         return destination
+    }
+
+    private static func downloadModel(
+        to partialURL: URL,
+        validatorURL: URL,
+        progress: @escaping (Double) -> Void,
+        allowRestart: Bool
+    ) async throws {
+        let manager = FileManager.default
+        let existingSize = ((try? manager.attributesOfItem(atPath: partialURL.path)[.size]) as? NSNumber)?.int64Value ?? 0
+        let storedETag = try? String(contentsOf: validatorURL, encoding: .utf8)
+        let canResume = existingSize > 0 && storedETag?.isEmpty == false
+
+        if existingSize > 0 && !canResume {
+            try? manager.removeItem(at: partialURL)
+        }
+
+        var request = URLRequest(url: LocalModelCatalog.downloadURL)
+        if canResume, let storedETag {
+            request.setValue("bytes=\\(existingSize)-", forHTTPHeaderField: "Range")
+            request.setValue(storedETag, forHTTPHeaderField: "If-Range")
+        }
+
+        let (bytes, response) = try await URLSession.shared.bytes(for: request)
+        guard let http = response as? HTTPURLResponse else {
+            throw LocalBrainError.invalidDownload
+        }
+
+        let responseETag = http.value(forHTTPHeaderField: "ETag")
+        let append: Bool
+        let startingOffset: Int64
+        if canResume && http.statusCode == 206 {
+            let contentRange = http.value(forHTTPHeaderField: "Content-Range") ?? ""
+            guard contentRange.hasPrefix("bytes \\(existingSize)-"),
+                  let storedETag, responseETag == storedETag else {
+                if allowRestart {
+                    try? manager.removeItem(at: partialURL)
+                    try? manager.removeItem(at: validatorURL)
+                    return try await downloadModel(
+                        to: partialURL,
+                        validatorURL: validatorURL,
+                        progress: progress,
+                        allowRestart: false
+                    )
+                }
+                throw LocalBrainError.invalidDownload
+            }
+            append = true
+            startingOffset = existingSize
+        } else if http.statusCode == 200 {
+            append = false
+            startingOffset = 0
+            try? manager.removeItem(at: partialURL)
+            if let responseETag, !responseETag.isEmpty {
+                try Data(responseETag.utf8).write(to: validatorURL, options: .atomic)
+            } else {
+                try? manager.removeItem(at: validatorURL)
+            }
+        } else {
+            throw LocalBrainError.invalidDownload
+        }
+
+        if !manager.fileExists(atPath: partialURL.path) {
+            guard manager.createFile(atPath: partialURL.path, contents: nil) else {
+                throw LocalBrainError.invalidDownload
+            }
+        }
+        let handle = try FileHandle(forWritingTo: partialURL)
+        defer { try? handle.close() }
+        if append {
+            try handle.seekToEnd()
+        } else {
+            try handle.truncate(atOffset: 0)
+        }
+
+        let expectedLength = http.expectedContentLength > 0
+            ? Int64(http.expectedContentLength) + startingOffset
+            : 0
+        var received = startingOffset
+        var buffer = Data()
+        buffer.reserveCapacity(64 * 1024)
+        for try await byte in bytes {
+            buffer.append(byte)
+            if buffer.count >= 64 * 1024 {
+                try handle.write(contentsOf: buffer)
+                received += Int64(buffer.count)
+                buffer.removeAll(keepingCapacity: true)
+                if expectedLength > 0 {
+                    progress(min(1, Double(received) / Double(expectedLength)))
+                }
+            }
+        }
+        if !buffer.isEmpty {
+            try handle.write(contentsOf: buffer)
+            received += Int64(buffer.count)
+        }
+        if expectedLength > 0 && received != expectedLength {
+            throw LocalBrainError.invalidDownload
+        }
+        progress(1)
     }
 
     static func isInstalled() -> Bool {
@@ -313,6 +415,7 @@ final class LocalBrainService: ObservableObject {
     @Published private(set) var isGenerating = false
     @Published private(set) var status = "Local model not installed"
     @Published private(set) var historyStorageWarning: String?
+    @Published private(set) var downloadProgress: Double?
 
     private let engine = LocalLlamaEngine()
     private var shouldUnloadAfterGeneration = false
@@ -332,7 +435,11 @@ final class LocalBrainService: ObservableObject {
         }
         do {
             status = isModelInstalled ? "Verifying local model…" : "Downloading \(LocalModelCatalog.name)…"
-            let url = try await LocalModelStore.installIfNeeded()
+            downloadProgress = isModelInstalled ? nil : 0
+            let url = try await LocalModelStore.installIfNeeded { [weak self] fraction in
+                Task { @MainActor in self?.downloadProgress = fraction }
+            }
+            downloadProgress = nil
             isModelInstalled = true
             status = "Loading model into iPad memory…"
             try await engine.load(path: url.path)
@@ -340,6 +447,7 @@ final class LocalBrainService: ObservableObject {
             status = "Offline Brain ready · no internet required"
             append(.system, "Local model ready. Internet can now be turned off; prompts are processed on this iPad.")
         } catch {
+            downloadProgress = nil
             status = error.localizedDescription
             append(.system, status)
         }
