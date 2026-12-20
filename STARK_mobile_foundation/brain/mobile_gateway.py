@@ -197,11 +197,14 @@ class MobileGateway:
 
     async def revoke_device(self, device_id: str) -> None:
         """Revoke future auth and terminate this device's currently active socket."""
+        # Update authorization and snapshot the socket while holding the lock,
+        # but never await the network close handshake under the lock. The
+        # handler's finally block needs this same lock to unregister its session.
         async with self._lock:
             self._authorizer.revoke_device(device_id)
             active = self._active.get(device_id)
-            if active is not None:
-                await active.websocket.close(1008, "mobile device revoked")
+        if active is not None:
+            await active.websocket.close(1008, "mobile device revoked")
 
 
 
