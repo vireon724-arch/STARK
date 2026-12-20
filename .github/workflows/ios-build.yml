@@ -26,6 +26,14 @@ jobs:
             -o /tmp/stark-endpoint-tests
           /tmp/stark-endpoint-tests
 
+      - name: Run owner proof compatibility tests
+        run: |
+          swiftc \
+            STARK_mobile_foundation/mobile/ios/STARK/Sources/BrainOwnerProof.swift \
+            STARK_mobile_foundation/mobile/ios/Tests/BrainOwnerProofTests.swift \
+            -o /tmp/stark-owner-proof-tests
+          /tmp/stark-owner-proof-tests
+
       - name: Run BrainConnection transport integration tests
         run: |
           swiftc \
