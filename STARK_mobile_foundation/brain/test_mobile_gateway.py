@@ -158,6 +158,13 @@ class MobileGatewayTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(session.closed)
         self.assertIsNone(ws.close_info)
 
+    async def test_remote_plaintext_transport_is_rejected(self):
+        ws = FakeWebSocket([])
+        ws.remote_address = ("192.0.2.10", 45678)
+        await self.gateway(ws)
+        self.assertEqual(ws.close_info, (1008, "secure transport required"))
+        self.assertEqual(self.sessions, [])
+
     async def test_invalid_proof_never_constructs_a_freefall_session(self):
         session_id = "session_invalid"
         ws = FakeWebSocket(
