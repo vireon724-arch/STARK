@@ -51,20 +51,31 @@ struct BrainConnectionIntegrationTests {
         let fake = FakeBrainSocket()
         let connection = BrainConnection(
             handshakeTimeoutNanoseconds: 2_000_000_000,
+            deviceID: "ipad-device-01",
+            credentialProvider: { _ in Data((0..<32).map(UInt8.init)) },
             socketFactory: { _ in fake }
         )
-        let connecting = Task { await connection.connect(to: "ws://127.0.0.1:8765/v1/session") }
-        await waitUntil("session.create was not sent") { !fake.sentMessages.isEmpty }
-        expect(decode(fake.sentMessages[0])["type"] as? String == "session.create", "Expected session.create.")
+        let connecting = Task { await connection.connect(to: "ws://127.0.0.1:8765/v1/mobile-session") }
+        await waitUntil("auth.start was not sent") { !fake.sentMessages.isEmpty }
+        let start = decode(fake.sentMessages[0])
+        expect(start["type"] as? String == "auth.start", "Expected auth.start.")
+        let startData = start["data"] as? [String: Any] ?? [:]
+        let sessionID = startData["session_id"] as? String ?? ""
+        expect(startData["device_id"] as? String == "ipad-device-01", "Expected stable mobile device ID.")
 
-        fake.push(#"{"type":"session.created","id":"integration-event-1","ts":1,"session":"integration-session","data":{"session":"integration-session","brain":"fake-brain"}}"#)
+        fake.push(#"{"type":"auth.challenge","data":{"session_id":"\#(sessionID)","nonce":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}}"#)
+        await waitUntil("auth proof and session.create were not sent") { fake.sentMessages.count >= 3 }
+        expect(decode(fake.sentMessages[1])["type"] as? String == "auth.proof", "Expected auth.proof.")
+        expect(decode(fake.sentMessages[2])["type"] as? String == "session.create", "Expected session.create.")
+
+        fake.push(#"{"type":"session.created","id":"integration-event-1","ts":1,"session":"\#(sessionID)","data":{"session":"\#(sessionID)","brain":"fake-brain"}}"#)
         await waitUntil("BrainConnection did not complete handshake") { connection.isConnected }
         expect(!connection.isConnecting, "Connecting flag should clear after handshake.")
         expect(connection.status == "Connected · Dry-run only", "Expected dry-run connected status.")
 
         await connection.sendText("integration hello")
         await waitUntil("input.text.append was not sent") { fake.sentMessages.count >= 2 }
-        let outgoing = decode(fake.sentMessages[1])
+        let outgoing = decode(fake.sentMessages[3])
         expect(outgoing["type"] as? String == "input.text.append", "Expected text append event.")
         expect((outgoing["data"] as? [String: Any])?["text"] as? String == "integration hello", "Text payload mismatch.")
 
@@ -78,9 +89,11 @@ struct BrainConnectionIntegrationTests {
         let fake = FakeBrainSocket()
         let connection = BrainConnection(
             handshakeTimeoutNanoseconds: 40_000_000,
+            deviceID: "ipad-device-timeout",
+            credentialProvider: { _ in Data((0..<32).map(UInt8.init)) },
             socketFactory: { _ in fake }
         )
-        await connection.connect(to: "ws://localhost:8765/v1/session")
+        await connection.connect(to: "ws://localhost:8765/v1/mobile-session")
         await waitUntil("Handshake timeout did not fire") { connection.status.contains("Timed out") }
         expect(!connection.isConnected && !connection.isConnecting, "Timeout should clear connection state.")
         expect(fake.wasCancelled, "Timeout should cancel the transport.")
@@ -92,22 +105,30 @@ struct BrainConnectionIntegrationTests {
         var count = 0
         let connection = BrainConnection(
             handshakeTimeoutNanoseconds: 2_000_000_000,
+            deviceID: "ipad-device-reconnect",
+            credentialProvider: { _ in Data((0..<32).map(UInt8.init)) },
             socketFactory: { _ in
                 count += 1
                 return count == 1 ? first : second
             }
         )
 
-        let firstConnect = Task { await connection.connect(to: "ws://127.0.0.1:8765/v1/session") }
+        let firstConnect = Task { await connection.connect(to: "ws://127.0.0.1:8765/v1/mobile-session") }
         await waitUntil("First transport did not start") { !first.sentMessages.isEmpty }
-        first.push(#"{"type":"session.created","id":"first-event","ts":1,"session":"first-session","data":{"session":"first-session","brain":"fake-brain"}}"#)
+        let firstSession = (decode(first.sentMessages[0])["data"] as? [String: Any])?["session_id"] as? String ?? ""
+        first.push(#"{"type":"auth.challenge","data":{"session_id":"\#(firstSession)","nonce":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}}"#)
+        await waitUntil("First auth proof was not sent") { first.sentMessages.count >= 3 }
+        first.push(#"{"type":"session.created","id":"first-event","ts":1,"session":"\#(firstSession)","data":{"session":"\#(firstSession)","brain":"fake-brain"}}"#)
         await waitUntil("First handshake did not complete") { connection.isConnected }
         connection.disconnect()
         await firstConnect.value
 
-        let secondConnect = Task { await connection.connect(to: "ws://127.0.0.1:8765/v1/session") }
+        let secondConnect = Task { await connection.connect(to: "ws://127.0.0.1:8765/v1/mobile-session") }
         await waitUntil("Reconnect did not create a second transport") { !second.sentMessages.isEmpty }
-        second.push(#"{"type":"session.created","id":"second-event","ts":2,"session":"second-session","data":{"session":"second-session","brain":"fake-brain"}}"#)
+        let secondSession = (decode(second.sentMessages[0])["data"] as? [String: Any])?["session_id"] as? String ?? ""
+        second.push(#"{"type":"auth.challenge","data":{"session_id":"\#(secondSession)","nonce":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}}"#)
+        await waitUntil("Second auth proof was not sent") { second.sentMessages.count >= 3 }
+        second.push(#"{"type":"session.created","id":"second-event","ts":2,"session":"\#(secondSession)","data":{"session":"\#(secondSession)","brain":"fake-brain"}}"#)
         await waitUntil("Second handshake did not complete") { connection.isConnected && connection.status == "Connected · Dry-run only" }
         expect(first.wasCancelled, "First transport should be cancelled.")
         expect(!second.wasCancelled, "Second transport should remain active.")
