@@ -28,6 +28,18 @@ Status: design contract only. This document does not expose a listener or claim 
 - Mobile sessions remain non-owner, text-only, dry-run sessions. Never translate mobile proof into a desktop owner proof or expose computer, audio, screen, accessibility, or arbitrary tool execution.
 - Credential rotation and backup/restore semantics must be defined before production. Database backups must not make revoked credentials usable again.
 
+## Pinned Freefall owner-authentication compatibility
+
+The pinned Freefall source at `67d375713405aab12cea4bc5eadab121d822af71` exposes an owner-token proof boundary in `freefall.server.Hub`:
+
+- The raw owner token is read once from the host process environment and removed from the environment; it must never be sent over a socket or written to logs/files.
+- The owner app proves possession with HMAC-SHA256 over a fresh nonce and the `freefall owner app\\n` role label. The brain's response uses a distinct `freefall owner brain\\n` label.
+- Nonces are one-use. The Hub consumes an accepted nonce and removes owner proof fields from the session-create payload before session data is processed.
+- A Hub started with an owner token rejects non-owner WebSocket clients before creating a session. A manually started Hub without an owner token has no owner at all.
+- The existing owner-only local control channel is a separate IPC boundary; its POSIX socket directory is required to be private (0700), while Windows uses loopback plus a per-run token.
+
+Any future pairing-admin transport must be integrated inside the same trusted host process and must use a fresh owner-role proof or an authenticated owner session derived from that boundary. It must not reuse a mobile-device HMAC proof, accept the raw owner token from a mobile device, or treat a mobile session as an owner. The existing `Hub.owner_proof` behavior is session-create oriented; do not call it from an unreviewed route without defining nonce storage, replay behavior, rate limits, and the response proof lifecycle for that route.
+
 ## Acceptance tests required
 
 - Ticket expiry, one-time request, approval/rejection, one-time redemption, and concurrent redemption.
