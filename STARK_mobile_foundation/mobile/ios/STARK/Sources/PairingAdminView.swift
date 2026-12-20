@@ -296,6 +296,7 @@ struct PairingAdminView: View {
                 if hasStoredOwnerToken {
                     do {
                         try await client.revoke(endpoint: endpoint, deviceID: deviceID)
+                        activeDevices.removeAll { $0.deviceID == deviceID }
                         status = "Keychain storage failed; host revocation succeeded. Create a new ticket and retry pairing."
                     } catch {
                         status = "Keychain storage failed and host revocation was not confirmed. Do not connect this device; revoke it manually from the host."
@@ -318,6 +319,9 @@ struct PairingAdminView: View {
         await runOperation {
             try await client.approve(endpoint: endpoint, request: request)
             pending.removeAll { $0.id == request.id }
+            if let refreshedDevices = try? await client.listDevices(endpoint: endpoint) {
+                activeDevices = refreshedDevices
+            }
             status = "Approved \(request.deviceName). The device can now redeem its credential once."
         }
     }
@@ -370,7 +374,7 @@ struct PairingAdminView: View {
             try await client.revoke(endpoint: endpoint, deviceID: deviceID)
             activeDevices.removeAll { $0.deviceID == deviceID }
             revokeDeviceID = ""
-            status = "Revocation request completed for \(deviceID)."
+            status = "Revoked \(deviceID); its active Gateway socket is closed."
         }
     }
 
