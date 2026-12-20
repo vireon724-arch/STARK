@@ -4,10 +4,10 @@ This document is the acceptance ledger for the agreed iPad-first final developme
 
 ## 1. On-device Local AI Brain
 
-- [ ] Model download and installation with integrity verification, storage checks, recoverable failures, and user-visible progress.
-- [x] Model lifecycle controls: load, manual unload, and reload without another download are implemented. Automatic memory-pressure/background recovery remains open.
+- [x] Explicit model download and installation with SHA-256 integrity verification and low-storage protection are implemented. Resumable downloads and user-visible progress remain open.
+- [x] Model lifecycle controls: load, manual unload, reload without another download, and unload on app background are implemented. Memory-warning recovery and interrupted-generation handling remain open.
 - [ ] Offline inference path with no implicit network or cloud fallback.
-- [ ] Conversation context limits and predictable handling of long prompts.
+- [x] Conversation history is bounded and actual token count is checked against the model context window before inference.
 - [ ] Device-only verification on the target iPad: first download, airplane-mode response, response latency, peak memory, thermal behavior, battery impact, and repeated load/unload.
 
 ## 2. Native Brain / Gateway
@@ -28,10 +28,10 @@ This document is the acceptance ledger for the agreed iPad-first final developme
 
 ## 4. Final app quality
 
-- [ ] Complete iPad layout, onboarding, empty/loading/error states, accessibility labels, and privacy disclosures.
+- [x] First-run local Brain onboarding and a tool-permissions overview are implemented. Full iPad layout, accessibility audit, and complete loading/error states remain open.
 - [ ] Security review covering local data, Keychain, network boundaries, model provenance, prompt/tool boundaries, and logs.
 - [ ] Performance review for memory pressure, responsiveness, storage, and thermal behavior.
-- [ ] Final automated regression pass across Python gateway/authentication and Swift client code.
+- [ ] Final automated regression pass across Python gateway/authentication and Swift client code. Local chat persistence and default-deny permission tests have been added to CI but have not yet been verified on the current head.
 - [ ] Physical iPad acceptance pass; simulator/CI results are not substitutes for device measurements.
 
 ## Release gates and constraints
