@@ -29,7 +29,12 @@ enum LocalChatTurnRecovery {
         guard !lines[lastUserIndex...].contains(where: { $0.kind == .assistant }) else {
             return nil
         }
-        return lines[lastUserIndex].text
+        let message = lines[lastUserIndex].text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !message.isEmpty,
+              message.lengthOfBytes(using: .utf8) <= 4_000 else {
+            return nil
+        }
+        return message
     }
 }
 
