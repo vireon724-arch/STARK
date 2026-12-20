@@ -41,9 +41,9 @@ The owner token is the same secret used by the trusted Freefall owner context. T
 
 Implemented:
 
-- `PairingAdminView`: secure host endpoint and owner-token setup, one-time ticket creation, pending request listing, exact-device approve/reject, device revocation, and pairing-key rotation/retirement.
+- `PairingAdminView`: secure host endpoint and owner-token setup, one-time ticket creation, pending request listing, exact-device approve/reject, active-device inventory/revocation, and pairing-key rotation/retirement.
 - `PairingAdminClient`: action-bound owner proof exchange with the host admin route.
-- `MobilePairingEnrollmentGateway`: opt-in `/v1/mobile-pairing` request and redemption route. A ticket is bound to one device ID; redemption checks the expected device ID and consumes the ticket once.
+- `MobilePairingEnrollmentGateway`: opt-in `/v1/mobile-pairing` request and redemption route. A ticket is bound to one device ID; approval opens a bounded five-minute redemption window, redemption checks the expected device ID, and the ticket is consumed once. A revoked device can be explicitly re-paired with a fresh ticket.
 - `PairingEnrollmentClient`: requests approval, redeems an approved credential, verifies the returned device ID and fixed 32-byte credential length, then stores the credential in the device-only mobile Keychain. It does not report success unless Keychain storage succeeds.
 - If Keychain storage fails after redemption, the UI attempts owner-authenticated revocation when the owner token is available and instructs the owner to revoke/re-pair if that cannot be confirmed.
 
@@ -53,14 +53,14 @@ Approval is never inferred from a request, screen visibility, or ticket possessi
 
 Implemented:
 
-- `stark_pairing_host.py` composes the pinned Freefall Hub, persistent authority, mobile session route, owner-admin route, and enrollment route. `stark_pairing_host_cli.py` is the opt-in command entry point.
+- `stark_pairing_host.py` composes the pinned Freefall Hub, persistent authority, mobile session route, owner-admin route, and enrollment route. A per-database process lock prevents concurrent host instances from racing key rotation or database state. `stark_pairing_host_cli.py` is the opt-in command entry point.
 - The host wrapper defaults to `127.0.0.1`. A non-loopback bind requires `--allow-remote`, a TLS certificate/key, and an exact Origin allowlist including `https://stark.local`.
 - The iPad sends the fixed STARK app Origin and uses normal URLSession certificate/hostname validation. No trust-all or certificate bypass is present.
 - Remote plaintext WebSocket peers are rejected by mobile, admin, and enrollment handlers. Loopback plaintext is allowed for local development.
 - The router applies per-IP active-connection and per-minute connection limits; the mobile Gateway caps active mobile sessions at eight. Message sizes, handshakes, idle timeouts, ping timeouts, and close timeouts are bounded.
 - Mobile sessions remain separate from desktop-owner sessions, text-only, and dry-run. Computer commands are rejected; no tool executor is wired.
 - Revocation closes active sessions outside the internal lock.
-- `BrainConnection` supports loopback WS or certificate-validated remote WSS and bounded exponential reconnect (up to five attempts). It uses a fresh session ID and fresh challenge after each reconnect, stops on policy close/revocation (1008), and stops immediately on manual disconnect.
+- `BrainConnection` supports loopback WS or certificate-validated remote WSS and bounded exponential reconnect (up to five attempts). It uses a fresh session ID and fresh challenge after each reconnect, stops on policy close/revocation (1008), pauses the remote session in the background, resumes with fresh authentication in the foreground, and stops immediately on manual disconnect.
 
 Remote access is still opt-in and must not be enabled until the actual host, certificate lifecycle, Origin allowlist, firewall/network boundary, and deployment are reviewed.
 
