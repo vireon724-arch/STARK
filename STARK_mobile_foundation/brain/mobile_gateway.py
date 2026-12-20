@@ -9,6 +9,7 @@ from __future__ import annotations
 import asyncio
 import json
 import re
+import ipaddress
 from dataclasses import dataclass
 from typing import Any, Callable
 
@@ -19,6 +20,24 @@ _MAX_HANDSHAKE_BYTES = 16 * 1024
 _MAX_EVENT_BYTES = 16 * 1024
 _MAX_TEXT_CHARS = 4000
 _ID = re.compile(r"^[A-Za-z0-9_-]{1,128}$")
+
+
+def _confidential_transport(websocket: Any) -> bool:
+    """Allow direct TLS or loopback-only plaintext; deny remote plaintext."""
+    transport = getattr(websocket, "transport", None)
+    if transport is not None:
+        try:
+            if transport.get_extra_info("ssl_object") is not None:
+                return True
+        except Exception:
+            return False
+    remote = getattr(websocket, "remote_address", None)
+    if isinstance(remote, tuple) and remote:
+        try:
+            return ipaddress.ip_address(remote[0]).is_loopback
+        except ValueError:
+            return False
+    return False
 
 
 @dataclass
@@ -74,6 +93,9 @@ class MobileGateway:
     async def __call__(self, websocket: Any) -> None:
         if getattr(getattr(websocket, "request", None), "path", None) != _ROUTE:
             await websocket.close(1008, "mobile route only")
+            return
+        if not _confidential_transport(websocket):
+            await websocket.close(1008, "secure transport required")
             return
 
         session = None
