@@ -5,7 +5,7 @@ This document is the acceptance ledger for the agreed iPad-first final developme
 ## 1. On-device Local AI Brain
 
 - [x] Explicit model download and installation with SHA-256 integrity verification and low-storage protection are implemented. Resumable downloads and user-visible progress remain open.
-- [x] Model lifecycle controls: load, manual unload, reload without another download, unload on app background, and memory-pressure handling during preparation/generation are implemented with deferred safe unload. Interrupted-generation recovery and device verification remain open.
+- [x] Model lifecycle controls: load, manual unload, reload without another download, unload on app background, and memory-pressure handling during preparation/generation are implemented with deferred safe unload. Failed llama.cpp initialization now releases the backend so retry does not double-initialize it. Interrupted-generation recovery and device verification remain open.
 - [x] Offline inference path is implemented in the in-process llama.cpp engine; network access is used only by the explicit first-time model download. No cloud fallback is present.
 - [x] Conversation history is bounded and actual token count is checked against the model context window before inference.
 - [ ] Device-only verification on the target iPad: first download, airplane-mode response, response latency, peak memory, thermal behavior, battery impact, and repeated load/unload.
@@ -15,12 +15,12 @@ This document is the acceptance ledger for the agreed iPad-first final developme
 - [ ] Native pairing request and explicit approval/rejection UI.
 - [ ] Pairing authority integrated with the host deployment; no public listener until TLS, origin, rate-limit, and key-management requirements are met.
 - [x] Per-device credentials stored in iPad Keychain with device-only accessibility; both iOS Keychain and host HMAC proof validation now enforce exactly 32 bytes (256 bits), non-synchronizable, device-only storage. Pairing transport and redemption remain open.
-- [ ] Persistent credential issuance, revocation, and reconnect behavior. Pairing requests now bind the requesting iPad's device ID, and host approval cannot substitute a different ID; regression coverage was added but is not yet CI-verified.
+- [ ] Persistent credential issuance, revocation, and reconnect behavior. Persistent and prototype pairing requests now bind the requesting iPad's device ID, and host approval cannot substitute a different ID; ticket replay and challenge expiry regression coverage was added but is not yet CI-verified.
 - [ ] End-to-end authentication, replay prevention, session creation/closure, and revoked-device denial.
 
 ## 3. Complete STARK Assistant
 
-- [x] Durable, local-first chat history with bounded storage, device-only Application Support storage with complete file protection while the iPad is locked, backup exclusion, and clear/delete control is implemented. Context-window budgeting and regression verification remain open.
+- [x] Durable, local-first chat history with bounded storage, device-only Application Support storage with complete file protection while the iPad is locked, backup exclusion, and clear/delete control is implemented. File-protection and backup-exclusion setup now fails closed instead of silently ignoring errors; save/clear failures are surfaced in the UI. Context-window budgeting and regression verification remain open.
 - [ ] Explicit local-versus-remote provider selection; remote use must be opt-in and disclose when data leaves the iPad.
 - [x] Default-deny tool permission broker, one-time single-use approval tokens, and a permissions overview screen are implemented. All tool capabilities remain disabled until reviewed executors are added; action audit history remains open.
 - [ ] No computer-control, screen, audio, or accessibility action execution in this release unless separately reviewed and explicitly approved.
