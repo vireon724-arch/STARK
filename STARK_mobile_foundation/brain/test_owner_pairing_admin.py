@@ -2,6 +2,7 @@
 import os
 import tempfile
 import unittest
+from unittest.mock import patch
 
 from mobile_pairing_aead import AES256GCMEnvelope
 from owner_pairing_admin import OwnerPairingAdmin
@@ -9,11 +10,32 @@ from persistent_mobile_pairing import PersistentMobilePairingAuthority
 
 
 class TestOnlyKeyStore:
+    def __init__(self):
+        self.active = "test-key-1"
+        self.keys = {"test-key-1": b"T" * 32}
+        self.counter = 1
+
     def active_key_id(self):
-        return "test-key-1"
+        return self.active
 
     def get_key(self, key_id):
-        return b"T" * 32 if key_id == "test-key-1" else None
+        return self.keys.get(key_id)
+
+    def rotate(self):
+        self.counter += 1
+        self.active = f"test-key-{self.counter}"
+        self.keys[self.active] = bytes([self.counter]) * 32
+        return self.active
+
+    def activate(self, key_id):
+        if key_id not in self.keys:
+            raise RuntimeError("missing key")
+        self.active = key_id
+
+    def retire(self, key_id):
+        if key_id == self.active:
+            raise ValueError("cannot retire active key")
+        self.keys.pop(key_id, None)
 
 
 class OwnerPairingAdminTests(unittest.TestCase):
@@ -109,6 +131,34 @@ class OwnerPairingAdminTests(unittest.TestCase):
             "ipad_admin_revoke",
         )
         self.assertFalse(self.authority.is_device_active("ipad_admin_revoke"))
+
+    def test_key_rotation_and_retirement_require_owner_proofs(self):
+        self.authority.close()
+        store = TestOnlyKeyStore()
+        with patch("mobile_pairing_keystore.PlatformPairingKeyStore", return_value=store):
+            authority = PersistentMobilePairingAuthority.from_platform_keystore(
+                os.path.join(self.tmp.name, "production.sqlite3")
+            )
+            admin = OwnerPairingAdmin(authority, self.OWNER_TOKEN)
+            nonce = admin.issue_challenge("key.rotate", "active")
+            previous, active = admin.rotate_key(
+                nonce, OwnerPairingAdmin.make_proof(
+                    self.OWNER_TOKEN, nonce, "key.rotate", "active"
+                )
+            )
+            self.assertEqual(previous, "test-key-1")
+            self.assertEqual(active, "test-key-2")
+
+            nonce = admin.issue_challenge("key.retire", previous)
+            admin.retire_key(
+                nonce,
+                OwnerPairingAdmin.make_proof(
+                    self.OWNER_TOKEN, nonce, "key.retire", previous
+                ),
+                previous,
+            )
+            self.assertIsNone(store.get_key(previous))
+            authority.close()
 
     def test_audit_events_exclude_proofs_and_tickets(self):
         nonce = self.admin.issue_challenge("ticket.create", "new")
