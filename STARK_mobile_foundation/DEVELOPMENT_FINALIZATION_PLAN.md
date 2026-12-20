@@ -17,7 +17,7 @@ This document is the acceptance ledger for the agreed iPad-first final developme
 - [x] Purpose-bound owner authorization: fresh one-use challenges, HMAC domain separation, exact action/resource binding, replay rejection, and private bounded audit log.
 - [x] Pairing request and one-time credential redemption route, device-ID binding, separate iPad owner/mobile Keychain stores, and client-side credential validation before reporting success.
 - [x] Host composition wrapper routes desktop, mobile, owner-admin, and enrollment traffic; loopback default, remote TLS/Origin opt-in, per-IP connection limits, and active mobile-session cap.
-- [x] Remote Brain client screen and bounded reconnect policy with fresh session/challenge per retry; policy close/revocation and manual disconnect stop retries.
+- [x] Remote Brain client screen and bounded reconnect policy with fresh session/challenge per retry; policy close/revocation and manual disconnect stop retries; app background pauses the session and foreground resumes with fresh authentication.
 - [ ] Verify all new Python/Swift tests and iOS Debug/Release builds on the exact latest PR head.
 - [ ] Verify real host Keychain/Credential Manager behavior and the opt-in host wrapper on supported host OSes.
 - [ ] Physical iPad pairing, redemption, revocation, reconnect, background/foreground, and offline-model acceptance.
@@ -77,7 +77,7 @@ This checkpoint does not change the release boundary: no public/LAN Gateway, no 
 - [x] Native iPad pairing administration UI, separate owner/mobile Keychain stores, device-bound ticket request/redemption, one-time credential delivery, Keychain persistence checks, and failure cleanup.
 - [x] Host composition and CLI wrapper for desktop, mobile, owner-admin, and enrollment routes. Loopback is the default; remote WSS requires explicit opt-in, TLS, and exact Origin allowlisting. Per-IP connection limits, bounded message/session limits, private state paths, and rotated audit logging are present.
 - [x] Remote Brain client UI and bounded exponential reconnect with fresh session/challenge on retry, policy-close/revocation stop, manual cancellation, and background/foreground suspend/resume.
-- [x] End-to-end host-router tests cover ticket creation, request, owner listing/approval, credential redemption/replay rejection, active-device listing, revocation/socket closure, and re-pairing after revocation. Additional tests cover key rotation/rollback, host process locking, and reconnect lifecycle.
+- [x] End-to-end host-router tests cover ticket creation, request, owner listing/approval, credential redemption/replay rejection, active-device listing, revocation/socket closure, and re-pairing after revocation. Additional tests cover key rotation/rollback, host process locking, per-IP rate limiting, and reconnect/background lifecycle.
 - [ ] Exact latest-head CI verification for all Python/Swift tests, iOS package resolution, and Debug/Release builds.
 - [ ] Real macOS Keychain and Windows Credential Manager acceptance, host-wrapper runtime validation, TLS certificate/Origin/firewall review, and deployment security review.
 - [ ] Physical iPad A16 acceptance for pairing, redemption, revocation, WSS, background/foreground reconnect, offline inference, memory, heat, and battery.
