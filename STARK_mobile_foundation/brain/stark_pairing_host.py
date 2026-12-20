@@ -59,6 +59,52 @@ def _ensure_private_state_directory(path: Path) -> None:
             raise PermissionError("user home directory is not safe for pairing state")
 
 
+class PairingDatabaseLock:
+    """Prevent two host processes from sharing one pairing DB/key namespace."""
+
+    def __init__(self, path: str):
+        self.path = Path(path)
+        self._fd: int | None = None
+
+    def acquire(self) -> None:
+        flags = os.O_CREAT | os.O_RDWR
+        if hasattr(os, "O_NOFOLLOW"):
+            flags |= os.O_NOFOLLOW
+        fd = os.open(self.path, flags, 0o600)
+        try:
+            if os.name == "posix":
+                import fcntl
+                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                os.fchmod(fd, 0o600)
+            elif os.name == "nt":
+                import msvcrt
+                if os.fstat(fd).st_size == 0:
+                    os.write(fd, b"\\0")
+                os.lseek(fd, 0, os.SEEK_SET)
+                msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)
+            else:
+                raise RuntimeError("unsupported host locking platform")
+        except Exception as exc:
+            os.close(fd)
+            raise RuntimeError("another STARK pairing host may already own this database") from exc
+        self._fd = fd
+
+    def close(self) -> None:
+        if self._fd is None:
+            return
+        fd, self._fd = self._fd, None
+        try:
+            if os.name == "posix":
+                import fcntl
+                fcntl.flock(fd, fcntl.LOCK_UN)
+            elif os.name == "nt":
+                import msvcrt
+                os.lseek(fd, 0, os.SEEK_SET)
+                msvcrt.locking(fd, msvcrt.LK_UNLCK, 1)
+        finally:
+            os.close(fd)
+
+
 class OwnerAdminAuditLog:
     """Append-only, private audit records containing no authentication secrets."""
 
@@ -206,8 +252,11 @@ async def serve_with_pairing(
     _ensure_private_state_directory(requested_db_path.parent)
     db_path = requested_db_path.resolve()
 
-    authority = PersistentMobilePairingAuthority.from_platform_keystore(str(db_path))
+    instance_lock = PairingDatabaseLock(str(db_path) + ".lock")
+    instance_lock.acquire()
+    authority = None
     try:
+        authority = PersistentMobilePairingAuthority.from_platform_keystore(str(db_path))
         audit = OwnerAdminAuditLog(str(db_path.parent / "owner-admin-audit.jsonl"))
         components = build_pairing_components(hub, authority, owner_token, audit=audit)
 
@@ -240,4 +289,6 @@ async def serve_with_pairing(
                 if control is not None:
                     await hub.cancel_control()
     finally:
-        authority.close()
+        if authority is not None:
+            authority.close()
+        instance_lock.close()
