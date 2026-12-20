@@ -71,9 +71,15 @@ This checkpoint does not change the release boundary: no public/LAN Gateway, no 
 
 ## Latest production-pairing implementation checkpoint
 
-- [x] Added a versioned AES-256-GCM envelope provider using the pinned `cryptography` dependency, random 96-bit nonces, authenticated associated data, and embedded key IDs.
-- [x] Added macOS Keychain and Windows Credential Manager key-store adapters, active-key creation, key rotation, and explicit retirement. Unsupported platforms fail closed.
-- [x] Added `PersistentMobilePairingAuthority.from_platform_keystore(...)` to wire the persistent authority to the production AEAD/key-store implementation.
-- [x] Added tests for ciphertext/header tampering, wrong associated data, missing keys, fresh nonces, key rotation, key-store lifecycle, and the production authority factory.
-- [ ] Verify the new tests on the exact latest PR head; the initial CI attempt exposed macOS PEP 668 restrictions and the workflow was updated to install dependencies inside an isolated virtual environment.
-- [ ] Complete owner-purpose-bound admin authentication, owner-only request listing/approval/rejection, native iPad approval/rejection UI, one-time credential redemption transport, and active-session revocation/reconnect integration.
+- [x] Production AES-256-GCM envelope provider using the pinned `cryptography` dependency, random 96-bit nonces, authenticated associated data, embedded key IDs, and strict envelope validation.
+- [x] macOS Keychain and Windows Credential Manager host key stores, per-database key namespaces, exclusive host-process lock, transactional credential re-encryption, rollback on migration failure, and guarded old-key retirement.
+- [x] Owner-authenticated administration for ticket creation, pending request listing, exact-device approval/rejection, active-device inventory, device revocation, and encryption-key rotation/retirement.
+- [x] Native iPad pairing administration UI, separate owner/mobile Keychain stores, device-bound ticket request/redemption, one-time credential delivery, Keychain persistence checks, and failure cleanup.
+- [x] Host composition and CLI wrapper for desktop, mobile, owner-admin, and enrollment routes. Loopback is the default; remote WSS requires explicit opt-in, TLS, and exact Origin allowlisting. Per-IP connection limits, bounded message/session limits, private state paths, and rotated audit logging are present.
+- [x] Remote Brain client UI and bounded exponential reconnect with fresh session/challenge on retry, policy-close/revocation stop, manual cancellation, and background/foreground suspend/resume.
+- [x] End-to-end host-router tests cover ticket creation, request, owner listing/approval, credential redemption/replay rejection, active-device listing, revocation/socket closure, and re-pairing after revocation. Additional tests cover key rotation/rollback, host process locking, and reconnect lifecycle.
+- [ ] Exact latest-head CI verification for all Python/Swift tests, iOS package resolution, and Debug/Release builds.
+- [ ] Real macOS Keychain and Windows Credential Manager acceptance, host-wrapper runtime validation, TLS certificate/Origin/firewall review, and deployment security review.
+- [ ] Physical iPad A16 acceptance for pairing, redemption, revocation, WSS, background/foreground reconnect, offline inference, memory, heat, and battery.
+
+The five requested workstreams have implementation code in place, but they are not release-verified until the remaining CI, host-platform, and physical-device gates pass. No merge or change to `main` has been made.
