@@ -13,9 +13,9 @@ This document is the acceptance ledger for the agreed iPad-first final developme
 ## 2. Native Brain / Gateway
 
 - [ ] Native pairing request and explicit approval/rejection UI.
-- [ ] Pairing authority integrated with the host deployment; no public listener until TLS, origin, rate-limit, and key-management requirements are met.
+- [ ] Pairing authority integrated with the host deployment; no public listener until owner authorization, TLS, origin, rate-limit, and deployment review requirements are met.
 - [x] Per-device credentials stored in iPad Keychain with device-only accessibility; both iOS Keychain and host HMAC proof validation now enforce exactly 32 bytes (256 bits), non-synchronizable, device-only storage. Pairing transport and redemption remain open.
-- [ ] Persistent credential issuance, revocation, and reconnect behavior. Persistent and prototype pairing requests bind the requesting iPad's device ID, and host approval cannot substitute a different ID; ticket replay and challenge expiry regression coverage exists. Client and host now reject credentials that are not exactly 32 bytes; CI run #250 passed the current PR head, but the full owner-approved redemption/revocation flow is not integrated.
+- [ ] Persistent credential issuance, redemption, revocation, and reconnect behavior. The SQLite authority, one-time redemption, device-bound challenges, and serialized proof/revocation transaction exist; the production AES-GCM/OS-keystore factory is now implemented. Owner-authenticated host transport and the full iPad-to-host redemption/revocation lifecycle are not integrated.
 - [ ] End-to-end authentication, replay prevention, session creation/closure, and revoked-device denial.
 
 ## 3. Complete STARK Assistant
@@ -37,7 +37,7 @@ This document is the acceptance ledger for the agreed iPad-first final developme
 ## Release gates and constraints
 
 - The local model currently selected in the implementation is Qwen3 1.7B Q4_K_M; its compatibility and real performance must be measured on the target iPad before release claims are made.
-- The SQLite pairing authority requires a reviewed production AEAD/key-management provider from the host. The test cipher is not production cryptography.
+- The SQLite pairing authority now has a production AES-256-GCM provider and macOS Keychain / Windows Credential Manager adapters. Real OS-keystore acceptance, key lifecycle review, owner-admin transport, and deployment integration remain release gates. The test cipher remains test-only.
 - The mobile gateway is a host integration component, not a deployed public service. Remote/LAN access remains disabled until authenticated WSS deployment is reviewed.
 - CI builds configured with code signing disabled produce unsigned build products, not an installable IPA.
 - App Store distribution requires a valid signing/distribution setup. Physical-device testing and signing/distribution are separate gates.
@@ -63,3 +63,13 @@ A feature must not be called complete based on implementation alone.
 - [ ] Physical iPad A16 acceptance measurements, full final regression pass, signing/distribution, and release review.
 
 This checkpoint does not change the release boundary: no public/LAN Gateway, no remote tool execution, no production pairing claim, and no PR merge. `main` remains untouched.
+
+
+## Latest production-pairing implementation checkpoint
+
+- [x] Added a versioned AES-256-GCM envelope provider using the pinned `cryptography` dependency, random 96-bit nonces, authenticated associated data, and embedded key IDs.
+- [x] Added macOS Keychain and Windows Credential Manager key-store adapters, active-key creation, key rotation, and explicit retirement. Unsupported platforms fail closed.
+- [x] Added `PersistentMobilePairingAuthority.from_platform_keystore(...)` to wire the persistent authority to the production AEAD/key-store implementation.
+- [x] Added tests for ciphertext/header tampering, wrong associated data, missing keys, fresh nonces, key rotation, key-store lifecycle, and the production authority factory.
+- [ ] Verify the new tests on the exact latest PR head; the initial CI attempt exposed macOS PEP 668 restrictions and the workflow was updated to install dependencies inside an isolated virtual environment.
+- [ ] Complete owner-purpose-bound admin authentication, owner-only request listing/approval/rejection, native iPad approval/rejection UI, one-time credential redemption transport, and active-session revocation/reconnect integration.
