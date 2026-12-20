@@ -43,6 +43,14 @@ jobs:
             -o /tmp/stark-endpoint-tests
           /tmp/stark-endpoint-tests
 
+      - name: Run mobile HMAC authentication compatibility tests
+        run: |
+          swiftc -framework CryptoKit \
+            STARK_mobile_foundation/mobile/ios/STARK/Sources/BrainMobileAuth.swift \
+            STARK_mobile_foundation/mobile/ios/Tests/BrainMobileAuthTests.swift \
+            -o /tmp/stark-mobile-auth-tests
+          /tmp/stark-mobile-auth-tests
+
       - name: Run owner proof compatibility tests
         run: |
           swiftc \
