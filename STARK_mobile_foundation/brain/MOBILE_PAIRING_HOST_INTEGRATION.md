@@ -11,7 +11,7 @@ Status: design contract only. This document does not expose a listener or claim 
 ## Required state sequence
 
 1. Host creates a one-time ticket with a short expiry. Only a hash of the ticket is persisted.
-2. iPad submits the ticket and a bounded display name. The ticket transitions from `issued` to `pending` once.
+2. iPad submits the ticket, its locally generated device ID, and a bounded display name. The ticket transitions from `issued` to `pending` once and binds the request to that device ID.
 3. Host administrator sees the pending device name and explicitly approves or rejects it. Approval creates a random 32-byte credential, encrypts it with reviewed AEAD, and binds the ciphertext to the device ID and schema version.
 4. The iPad redeems the same ticket once over an authenticated, encrypted channel. The response contains the device ID and credential only after approval; the ticket transitions to `consumed`.
 5. The iPad stores the credential in Keychain with `WhenUnlockedThisDeviceOnly`, non-synchronizable. It must never be written to preferences, logs, URLs, QR codes, or chat history.
