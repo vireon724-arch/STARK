@@ -19,6 +19,20 @@ struct LocalStoredChatLine: Codable, Identifiable {
     }
 }
 
+/// Deterministic recovery rules for the latest persisted chat turn.
+/// System/status lines are intentionally absent from persisted history.
+enum LocalChatTurnRecovery {
+    static func unansweredMessage(in lines: [LocalStoredChatLine]) -> String? {
+        guard let lastUserIndex = lines.lastIndex(where: { $0.kind == .user }) else {
+            return nil
+        }
+        guard !lines[lastUserIndex...].contains(where: { $0.kind == .assistant }) else {
+            return nil
+        }
+        return lines[lastUserIndex].text
+    }
+}
+
 enum LocalChatHistoryStore {
     private static let maximumLines = 120
     private static let maximumTextBytes = 8_192
