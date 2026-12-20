@@ -73,6 +73,17 @@ class PersistentMobilePairingTests(unittest.TestCase):
         self.assertTrue(self.authority.verify_challenge(device_id, "session_01", nonce, proof))
         self.assertFalse(self.authority.verify_challenge(device_id, "session_01", nonce, proof))
 
+    def test_approval_cannot_change_requesting_device_identity(self):
+        ticket = self.authority.create_pairing_ticket()
+        self.authority.request_pairing(ticket, "STARK iPad", "ipad_bound_01")
+        request_id = self.authority.list_pending_pairings()[0]["request_id"]
+        with self.assertRaises(PersistentPairingError):
+            self.authority.approve_pairing_request(request_id, "ipad_attacker_02")
+        self.authority.approve_pairing_request(request_id, "ipad_bound_01")
+        device_id, credential = self.authority.take_approved_credential(ticket)
+        self.assertEqual(device_id, "ipad_bound_01")
+        self.assertEqual(len(credential), 32)
+
     def test_credential_retrieval_is_atomic_and_single_use(self):
         ticket, (device_id, credential) = self.pair()
         with self.assertRaises(PersistentPairingError):
