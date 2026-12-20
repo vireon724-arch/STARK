@@ -15,7 +15,8 @@ final class BrainConnection: ObservableObject {
     private static let maximumLines = 500
     private static let maximumDisplayedTextBytes = 8_192
     private static let maximumIdentifierBytes = 256
-    private static let handshakeTimeoutSeconds: UInt64 = 12
+    private let handshakeTimeoutNanoseconds: UInt64
+    private let socketFactory: (URL) -> any BrainSocket
 
     @Published private(set) var isConnected = false
     @Published private(set) var isConnecting = false
@@ -24,12 +25,20 @@ final class BrainConnection: ObservableObject {
         ChatLine(kind: .system, text: "STARK mobile foundation is running in safe dry-run mode.")
     ]
 
-    private var socket: URLSessionWebSocketTask?
+    private var socket: (any BrainSocket)?
     private var receiveTask: Task<Void, Never>?
     private var handshakeTask: Task<Void, Never>?
     private var sessionID: String?
     private var connectionAttemptID: UUID?
     private var lifecycle = BrainConnectionLifecycle()
+
+    init(
+        handshakeTimeoutNanoseconds: UInt64 = 12_000_000_000,
+        socketFactory: @escaping (URL) -> any BrainSocket = { URLSessionBrainSocket(url: $0) }
+    ) {
+        self.handshakeTimeoutNanoseconds = handshakeTimeoutNanoseconds
+        self.socketFactory = socketFactory
+    }
 
     func connect(to rawAddress: String) async {
         // Ignore repeated taps while an earlier attempt is validating or handshaking.
@@ -50,9 +59,8 @@ final class BrainConnection: ObservableObject {
                 throw BrainConnectionError.gatewayNotReady
             }
 
-            let task = URLSession.shared.webSocketTask(with: url)
+            let task = socketFactory(url)
             socket = task
-            task.resume()
 
             receiveTask = Task { [weak self, weak task] in
                 guard let self, let task else { return }
@@ -77,7 +85,7 @@ final class BrainConnection: ObservableObject {
             status = "Waiting for Brain handshake…"
             handshakeTask = Task { [weak self, weak task] in
                 do {
-                    try await Task.sleep(nanoseconds: Self.handshakeTimeoutSeconds * 1_000_000_000)
+                    try await Task.sleep(nanoseconds: self?.handshakeTimeoutNanoseconds ?? 12_000_000_000)
                 } catch {
                     return
                 }
@@ -134,7 +142,7 @@ final class BrainConnection: ObservableObject {
         receiveTask?.cancel()
         receiveTask = nil
 
-        socket?.cancel(with: .normalClosure, reason: nil)
+        socket?.cancel()
         socket = nil
         lifecycle.endAttempt()
         connectionAttemptID = nil
@@ -147,7 +155,7 @@ final class BrainConnection: ObservableObject {
         }
     }
 
-    private func receiveMessages(from task: URLSessionWebSocketTask) async {
+    private func receiveMessages(from task: any BrainSocket) async {
         while !Task.isCancelled {
             do {
                 let incoming = try await task.receive()
@@ -155,9 +163,9 @@ final class BrainConnection: ObservableObject {
 
                 let data: Data
                 switch incoming {
-                case .string(let string):
+                case .text(let string):
                     data = Data(string.utf8)
-                case .data:
+                case .binary:
                     disconnect(keepStatus: true)
                     status = "Unsupported binary frame. This mobile foundation currently accepts text JSON only."
                     appendLine(.system, status)
@@ -201,7 +209,7 @@ final class BrainConnection: ObservableObject {
         type: String,
         data: [String: Any],
         envelopeSession: String?,
-        using task: URLSessionWebSocketTask
+        using task: any BrainSocket
     ) async {
         guard socket === task else { return }
 
@@ -344,7 +352,7 @@ final class BrainConnection: ObservableObject {
             throw BrainConnectionError.encoding
         }
 
-        try await task.send(.string(json))
+        try await task.send(json)
     }
 
     private func appendLine(_ kind: ChatLine.Kind, _ text: String) {
