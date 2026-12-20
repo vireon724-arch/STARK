@@ -18,13 +18,13 @@
 - Device-only iOS Keychain credential storage primitive (save/load/delete; minimum 256-bit credential).
 - Separate mobile-role HMAC proof primitive bound to device ID, fresh challenge nonce, and session ID.
 - Server-side mobile session policy helper that forces dry-run, no Drive consent, confirmations on, no target app/screen capture, empty capabilities, and app notes off.
-- Unit tests for proof role separation, device/nonce/session binding, malformed inputs, and policy override.
+- Unit tests for proof role separation, device/nonce/session binding, malformed inputs, policy override, privilege-escalation attempts, revocation, ticket expiry/single-use, and challenge expiry/replay.
 - CI compatibility vectors for app and Brain proof roles, Keychain tests, transport integration, lifecycle, WebSocket smoke, and iOS Simulator build.
 - Pinned Freefall v1 `SessionCreate` contract fixture (upstream commit `67d375713405aab12cea4bc5eadab121d822af71`) plus a standard-library contract test that checks the server-owned mobile payload against its allowed fields and safe values.
 
 ## Verification snapshot
 - GitHub Actions runs #52, #53, and #54 completed successfully on 2026-12-20. Run #54 included the new pinned Freefall v1 contract test and passed the Python suite, endpoint validation, owner-proof compatibility, Keychain, transport integration, lifecycle, localhost WebSocket smoke test, and iOS Simulator build.
-- Follow-up schema-reference checks were committed in `a92350f2f1a2fec537006b63fa738df36e8a1559`. GitHub Actions run #56 completed successfully on 2026-12-20; the full Python test suite, Swift transport/endpoint/owner-proof/Keychain/lifecycle tests, localhost WebSocket smoke test, and iOS Simulator build all passed. [Run #56](https://github.com/vireon724-arch/STARK/actions/runs/50631693765).
+- Follow-up schema-reference checks were committed in `a92350f2f1a2fec537006b63fa738df36e8a1559`. GitHub Actions run #56 completed successfully on 2026-12-20. The subsequent authorization hardening tests were committed in `15832bac5c8737e57b3bd312b7caad6c5a84ef54`; run #57 also completed successfully on 2026-12-20. Its full Python test suite (including privilege-escalation and revoked-device checks), Swift endpoint/owner-proof/Keychain/transport/lifecycle tests, localhost WebSocket smoke test, and iOS Simulator build all passed. [Run #57](https://github.com/vireon724-arch/STARK/actions/runs/50631827457).
 
 ## Not implemented yet
 - Per-device mobile identity and host-approved pairing.
