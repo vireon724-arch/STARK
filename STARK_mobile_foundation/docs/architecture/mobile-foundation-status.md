@@ -21,7 +21,7 @@
 - Per-device mobile identity and host-approved pairing.
 - Secure WSS gateway and device credential provisioning/revocation.
 - Brain-side authorization for a restricted mobile-device role.
-- Keychain credential lifecycle.
+- iOS Keychain credential storage primitive (save/load/delete; device-only accessibility; minimum 256-bit credential) with CI tests.
 - LAN discovery and remote/local failover.
 - iOS audio capture/playback.
 - iOS screen capture.
