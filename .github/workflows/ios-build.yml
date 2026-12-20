@@ -12,8 +12,29 @@ concurrency:
   group: stark-ios-pr-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
+permissions:
+  actions: write
+  contents: read
+
 jobs:
+  cancel-stale:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Cancel older iOS runs for this branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BRANCH_NAME: ${{ github.head_ref || github.ref_name }}
+          CURRENT_RUN_ID: ${{ github.run_id }}
+        run: |
+          run_ids=$(gh api --paginate "repos/${GITHUB_REPOSITORY}/actions/runs?branch=${BRANCH_NAME}&per_page=100" --jq '.workflow_runs[] | select(.name == "STARK iOS build" and (.id | tostring) != env.CURRENT_RUN_ID and (.status == "in_progress" or .status == "queued")) | .id')
+          while IFS= read -r run_id; do
+            [ -z "$run_id" ] && continue
+            gh api --method POST "repos/${GITHUB_REPOSITORY}/actions/runs/${run_id}/cancel"
+          done <<< "$run_ids"
+
   build:
+    needs: cancel-stale
     runs-on: macos-15
     timeout-minutes: 30
 
