@@ -1,0 +1,157 @@
+import asyncio
+import json
+import unittest
+from types import SimpleNamespace
+
+from mobile_pairing_state import InMemoryMobilePairingAuthority
+from mobile_session_authorizer import MobileSessionAuthorizer
+from mobile_gateway import MobileGateway
+
+
+class FakeSession:
+    def __init__(self, cfg, websocket, task_ids=None):
+        self.cfg = cfg
+        self.ws = websocket
+        self.id = "generated"
+        self.owner = True
+        self.owner_proof = "must-be-cleared"
+        self.created_payload = None
+        self.received = []
+        self.closed = False
+
+    async def create(self, payload):
+        self.created_payload = payload
+
+    async def receive(self, raw):
+        self.received.append(json.loads(raw))
+
+    async def emit(self, kind, **data):
+        pass
+
+    async def close(self):
+        self.closed = True
+
+
+class FakeWebSocket:
+    def __init__(self, incoming):
+        self.request = SimpleNamespace(path="/v1/mobile-session")
+        self.incoming = list(incoming)
+        self.sent = []
+        self.close_info = None
+
+    async def recv(self):
+        return self.incoming.pop(0)
+
+    async def send(self, value):
+        self.sent.append(json.loads(value))
+
+    async def close(self, code=1000, reason=""):
+        self.close_info = (code, reason)
+
+    def __aiter__(self):
+        async def iterator():
+            while self.incoming:
+                yield self.incoming.pop(0)
+        return iterator()
+
+
+def msg(kind, data):
+    return json.dumps({"type": kind, "data": data})
+
+
+class MobileGatewayTests(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        self.authority = InMemoryMobilePairingAuthority(
+            random_bytes=lambda n: bytes(range(n))
+        )
+        ticket = self.authority.create_pairing_ticket()
+        self.authority.request_pairing(ticket, "STARK iPad")
+        self.authority.approve_pairing(ticket, "ipad_01")
+        self.device_id, self.credential = self.authority.take_approved_credential(ticket)
+        self.hub = SimpleNamespace(cfg=object(), task_ids=lambda: 1, sessions=set())
+        self.sessions = []
+        def factory(*args, **kwargs):
+            session = FakeSession(*args, **kwargs)
+            self.sessions.append(session)
+            return session
+        self.gateway = MobileGateway(
+            self.hub, MobileSessionAuthorizer(self.authority),
+            session_factory=factory,
+        )
+
+    async def _connect(self, events):
+        session_id = "session_01"
+        nonce = self.authority.issue_challenge(self.device_id, session_id)
+        from mobile_device_auth import make_mobile_device_proof
+        proof = make_mobile_device_proof(
+            self.credential, self.device_id, nonce, session_id
+        )
+        ws = FakeWebSocket([
+            msg("auth.start", {"device_id": self.device_id, "session_id": session_id}),
+            msg("auth.proof", {"nonce": nonce, "proof": proof}),
+            msg("session.create", {
+                "owner_token": "ignored", "owner_proof": "ignored",
+                "mode": "drive", "capabilities": ["computer.input"],
+            }),
+            *events,
+        ])
+        await self.gateway(ws)
+        return ws
+
+    async def test_mobile_session_is_non_owner_and_separate_from_hub(self):
+        ws = await self._connect([msg("input.text.append", {"text": "hello"})])
+        session = self.sessions[0]
+        self.assertFalse(session.owner)
+        self.assertIsNone(session.owner_proof)
+        self.assertEqual(session.created_payload["mode"], "dry-run")
+        self.assertEqual(session.created_payload["capabilities"], [])
+        self.assertEqual(session.received[0]["data"]["text"], "hello")
+        self.assertNotIn(session, self.hub.sessions)
+        self.assertNotIn(session, self.gateway.mobile_sessions)
+        self.assertTrue(session.closed)
+        self.assertIsNone(ws.close_info)
+
+    async def test_client_cannot_send_computer_or_screen_events(self):
+        ws = await self._connect([msg("computer.commands", {"commands": []})])
+        session = self.sessions[0]
+        self.assertEqual(session.received, [])
+        self.assertEqual(ws.close_info[0], 1008)
+        self.assertTrue(session.closed)
+
+    async def test_binary_frame_is_rejected(self):
+        ws = await self._connect([b"screen-frame"])
+        self.assertEqual(ws.close_info[0], 1008)
+        self.assertEqual(self.sessions[0].received, [])
+
+    async def test_revocation_closes_active_socket(self):
+        # Keep the post-auth iterator open until revoke is requested.
+        session_id = "session_01"
+        nonce = self.authority.issue_challenge(self.device_id, session_id)
+        from mobile_device_auth import make_mobile_device_proof
+        proof = make_mobile_device_proof(self.credential, self.device_id, nonce, session_id)
+        entered = asyncio.Event()
+        release = asyncio.Event()
+        class HeldWebSocket(FakeWebSocket):
+            def __aiter__(self):
+                async def iterator():
+                    entered.set()
+                    await release.wait()
+                    if False:
+                        yield ""
+                return iterator()
+        ws = HeldWebSocket([
+            msg("auth.start", {"device_id": self.device_id, "session_id": session_id}),
+            msg("auth.proof", {"nonce": nonce, "proof": proof}),
+            msg("session.create", {}),
+        ])
+        task = asyncio.create_task(self.gateway(ws))
+        await entered.wait()
+        await self.gateway.revoke_device(self.device_id)
+        self.assertEqual(ws.close_info[0], 1008)
+        release.set()
+        await task
+        self.assertTrue(self.sessions[0].closed)
+
+
+if __name__ == "__main__":
+    unittest.main()
