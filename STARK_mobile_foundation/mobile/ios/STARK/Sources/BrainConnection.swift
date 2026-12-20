@@ -18,6 +18,7 @@ final class BrainConnection: ObservableObject {
     private static let handshakeTimeoutSeconds: UInt64 = 12
 
     @Published private(set) var isConnected = false
+    @Published private(set) var isConnecting = false
     @Published private(set) var status = "Not connected"
     @Published private(set) var lines: [ChatLine] = [
         ChatLine(kind: .system, text: "STARK mobile foundation is running in safe dry-run mode.")
@@ -30,7 +31,10 @@ final class BrainConnection: ObservableObject {
     private var connectionAttemptID: UUID?
 
     func connect(to rawAddress: String) async {
+        // Ignore repeated taps while an earlier attempt is validating or handshaking.
+        guard !isConnecting, !isConnected else { return }
         disconnect()
+        isConnecting = true
         let attemptID = UUID()
         connectionAttemptID = attemptID
         status = "Checking endpoint…"
@@ -131,6 +135,7 @@ final class BrainConnection: ObservableObject {
         connectionAttemptID = nil
         sessionID = nil
         isConnected = false
+        isConnecting = false
 
         if !keepStatus {
             status = "Not connected"
@@ -249,6 +254,7 @@ final class BrainConnection: ObservableObject {
             isConnected = true
             handshakeTask?.cancel()
             handshakeTask = nil
+            isConnecting = false
             status = "Connected · Dry-run only"
             appendLine(.system, "Brain session established (\(brainName)). Computer actions remain disabled on this mobile client.")
 
