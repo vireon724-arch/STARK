@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import inspect
 import re
 from typing import Callable
 
@@ -118,11 +119,13 @@ class OwnerPairingAdmin:
             raise PermissionError("owner authorization required")
         self._authority.reject_pairing_request(request_id)
 
-    def revoke(self, nonce: str, proof: str, device_id: str) -> None:
+    async def revoke(self, nonce: str, proof: str, device_id: str) -> None:
         action, resource_id = "device.revoke", device_id
         if not self._authorize(nonce, action, resource_id, proof):
             raise PermissionError("owner authorization required")
-        self._revoke_device(device_id)
+        result = self._revoke_device(device_id)
+        if inspect.isawaitable(result):
+            await result
 
     def rotate_key(self, nonce: str, proof: str) -> tuple[str, str]:
         action, resource_id = "key.rotate", "active"
