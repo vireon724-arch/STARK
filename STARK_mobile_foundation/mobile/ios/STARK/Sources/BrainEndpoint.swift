@@ -11,7 +11,7 @@ enum BrainEndpoint {
             scheme == "ws" || scheme == "wss",
             let host = components.host,
             !host.isEmpty,
-            (components.path == "/v1/session" || components.path == "/v1/mobile-session" || components.path == "/v1/mobile-admin"),
+            (components.path == "/v1/session" || components.path == "/v1/mobile-session" || components.path == "/v1/mobile-admin" || components.path == "/v1/mobile-pairing"),
             components.user == nil,
             components.password == nil,
             components.query == nil,
