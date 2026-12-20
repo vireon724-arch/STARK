@@ -175,15 +175,16 @@ async def serve_with_pairing(
         raise RuntimeError("Freefall owner authentication is required for STARK pairing administration")
     hub = Hub(cfg, owner_token=owner_token)
 
-    db_path = Path(database_path).expanduser().resolve()
+    requested_db_path = Path(database_path).expanduser()
+    if requested_db_path.exists() and requested_db_path.is_symlink():
+        raise PermissionError("pairing database must not be a symlink")
+    db_path = requested_db_path.resolve()
     db_path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     if os.name == "posix":
         os.chmod(db_path.parent, 0o700)
         directory_info = db_path.parent.stat()
         if directory_info.st_uid != os.getuid() or directory_info.st_mode & 0o077:
             raise PermissionError("pairing database directory must be private and owned by this user")
-        if db_path.exists() and db_path.is_symlink():
-            raise PermissionError("pairing database must not be a symlink")
 
     authority = PersistentMobilePairingAuthority.from_platform_keystore(str(db_path))
     audit = OwnerAdminAuditLog(str(db_path.parent / "owner-admin-audit.jsonl"))
