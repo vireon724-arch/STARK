@@ -26,6 +26,8 @@ from mobile_session_authorizer import MobileSessionAuthorizer
 from owner_pairing_admin import OwnerPairingAdmin
 from persistent_mobile_pairing import PersistentMobilePairingAuthority
 
+_STARK_ORIGIN = "https://stark.local"
+
 
 class OwnerAdminAuditLog:
     """Append-only, private audit records containing no authentication secrets."""
@@ -147,6 +149,8 @@ async def serve_with_pairing(
         raise ValueError("remote Gateway binding is disabled")
     if not loopback and (ssl_context is None or not origins):
         raise ValueError("remote Gateway requires TLS and an exact Origin allowlist")
+    if not loopback and _STARK_ORIGIN not in origins:
+        raise ValueError("remote Origin allowlist must include the STARK app origin")
     if origins is not None and any(not isinstance(item, str) or not item.startswith(("https://", "http://")) for item in origins):
         raise ValueError("invalid Origin allowlist")
 
@@ -170,13 +174,18 @@ async def serve_with_pairing(
     components = build_pairing_components(hub, authority, owner_token, audit=audit)
 
     control_path = socket_path(port)
-    allowed_origins = origins if not loopback else ([None] if origins is None else origins)
+    allowed_origins = origins if not loopback else ([None, _STARK_ORIGIN] if origins is None else origins)
     async with listen(
         components.router,
         host,
         port,
         ssl=ssl_context,
         max_size=8 << 20,
+        max_queue=16,
+        open_timeout=10,
+        ping_interval=20,
+        ping_timeout=20,
+        close_timeout=5,
         origins=allowed_origins,
         logger=ws_logger(),
     ):
