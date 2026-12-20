@@ -198,6 +198,7 @@ async def serve_with_pairing(
             host,
             port,
             ssl=ssl_context,
+            compression=None,
             max_size=8 << 20,
             max_queue=16,
             open_timeout=10,
