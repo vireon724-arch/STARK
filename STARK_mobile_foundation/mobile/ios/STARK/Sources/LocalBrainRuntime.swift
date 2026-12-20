@@ -444,9 +444,18 @@ final class LocalBrainService: ObservableObject {
             case .assistant: return ChatLine(kind: .assistant, text: item.text)
             }
         }
-        return restored.isEmpty
-            ? [ChatLine(kind: .system, text: "STARK Local Brain · conversations stay on this iPad.")]
-            : restored
+        guard !restored.isEmpty else {
+            return [ChatLine(kind: .system, text: "STARK Local Brain · conversations stay on this iPad.")]
+        }
+        if restored.last?.kind == .user {
+            return restored + [
+                ChatLine(
+                    kind: .system,
+                    text: "STARK was closed before the previous reply finished. Resend your last message to continue."
+                )
+            ]
+        }
+        return restored
     }
 
     private func append(_ kind: ChatLine.Kind, _ text: String) {
