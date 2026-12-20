@@ -244,9 +244,7 @@ actor LocalLlamaEngine {
 
 @MainActor
 final class LocalBrainService: ObservableObject {
-    @Published private(set) var lines: [ChatLine] = [
-        ChatLine(kind: .system, text: "STARK Local Brain · conversations stay on this iPad.")
-    ]
+    @Published private(set) var lines: [ChatLine] = Self.restoreLines()
     @Published private(set) var isModelInstalled = LocalModelStore.isInstalled()
     @Published private(set) var isPreparing = false
     @Published private(set) var isReady = false
@@ -313,10 +311,31 @@ final class LocalBrainService: ObservableObject {
 
     func clearConversation() {
         lines = [ChatLine(kind: .system, text: "Conversation cleared. STARK Local Brain remains on this iPad.")]
+        try? LocalChatHistoryStore.clear()
+    }
+
+    private static func restoreLines() -> [ChatLine] {
+        let restored = LocalChatHistoryStore.load().map { item in
+            switch item.kind {
+            case .user: return ChatLine(kind: .user, text: item.text)
+            case .assistant: return ChatLine(kind: .assistant, text: item.text)
+            }
+        }
+        return restored.isEmpty
+            ? [ChatLine(kind: .system, text: "STARK Local Brain · conversations stay on this iPad.")]
+            : restored
     }
 
     private func append(_ kind: ChatLine.Kind, _ text: String) {
         lines.append(ChatLine(kind: kind, text: text))
         if lines.count > 120 { lines.removeFirst(lines.count - 120) }
+        let stored = lines.compactMap { line -> LocalStoredChatLine? in
+            switch line.kind {
+            case .user: return LocalStoredChatLine(kind: .user, text: line.text)
+            case .assistant: return LocalStoredChatLine(kind: .assistant, text: line.text)
+            case .system: return nil
+            }
+        }
+        try? LocalChatHistoryStore.save(stored)
     }
 }
