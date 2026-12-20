@@ -115,6 +115,13 @@ struct ContentView: View {
                     .background(.green.opacity(0.12), in: Capsule())
             }
 
+            if let warning = brain.historyStorageWarning {
+                Label(warning, systemImage: "exclamationmark.triangle.fill")
+                    .font(.caption)
+                    .foregroundStyle(.red)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
             if !brain.isReady {
                 Button {
                     Task { await brain.prepareLocalBrain() }
