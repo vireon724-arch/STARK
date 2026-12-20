@@ -64,6 +64,24 @@ enum LocalAssistantFoundationTests {
             LocalChatTurnRecovery.unansweredMessage(in: []) == nil,
             "An empty conversation has no turn to recover."
         )
+
+        let whitespaceOnly = [LocalStoredChatLine(kind: .user, text: "  \\n\\t ")]
+        precondition(
+            LocalChatTurnRecovery.unansweredMessage(in: whitespaceOnly) == nil,
+            "Whitespace-only interrupted turns must not be retried."
+        )
+
+        let oversized = [LocalStoredChatLine(kind: .user, text: String(repeating: "x", count: 4_001))]
+        precondition(
+            LocalChatTurnRecovery.unansweredMessage(in: oversized) == nil,
+            "Oversized interrupted turns must not be retried."
+        )
+
+        let padded = [LocalStoredChatLine(kind: .user, text: "  retry me  ")]
+        precondition(
+            LocalChatTurnRecovery.unansweredMessage(in: padded) == "retry me",
+            "Recovered messages should be normalized before retry."
+        )
     }
 
     private static func testToolPermissionsDefaultDeny() {
