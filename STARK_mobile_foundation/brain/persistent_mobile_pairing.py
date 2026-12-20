@@ -480,6 +480,28 @@ class PersistentMobilePairingAuthority:
                 self._db.rollback()
                 return False
 
+    def list_active_devices(self) -> list[dict[str, object]]:
+        with self._lock:
+            rows = self._db.execute(
+                """
+                SELECT d.device_id,d.created_at,
+                    (SELECT p.device_name FROM pairing_tickets p
+                     WHERE p.device_id=d.device_id AND p.state='consumed'
+                     ORDER BY p.expires_at DESC LIMIT 1) AS device_name
+                FROM mobile_devices d
+                WHERE d.revoked=0
+                ORDER BY d.created_at DESC
+                """
+            ).fetchall()
+        return [
+            {
+                "device_id": row["device_id"],
+                "device_name": row["device_name"] or "Paired device",
+                "created_at": row["created_at"],
+            }
+            for row in rows
+        ]
+
     def is_device_active(self, device_id: str) -> bool:
         with self._lock:
             return self._db.execute(
