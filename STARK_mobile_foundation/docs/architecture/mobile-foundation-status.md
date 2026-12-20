@@ -16,12 +16,15 @@
 - Freefall-compatible owner HMAC proof primitive using CryptoKit.
 - Secure random nonce generation and role-separated proof verification.
 - Device-only iOS Keychain credential storage primitive (save/load/delete; minimum 256-bit credential).
+- Separate mobile-role HMAC proof primitive bound to device ID, fresh challenge nonce, and session ID.
+- Server-side mobile session policy helper that forces dry-run, no Drive consent, confirmations on, no target app/screen capture, empty capabilities, and app notes off.
+- Unit tests for proof role separation, device/nonce/session binding, malformed inputs, and policy override.
 - CI compatibility vectors for app and Brain proof roles, Keychain tests, transport integration, lifecycle, WebSocket smoke, and iOS Simulator build.
 
 ## Not implemented yet
 - Per-device mobile identity and host-approved pairing.
 - Secure WSS gateway and device credential issuance/provisioning/rotation/revocation.
-- Brain-side authorization for a restricted mobile-device role.
+- Wiring the mobile proof and policy helpers into the Brain WebSocket handler (not yet integrated; desktop owner-only behavior must remain unchanged).
 - LAN discovery and remote/local failover.
 - iOS audio capture/playback.
 - iOS screen capture.
@@ -29,7 +32,7 @@
 - App Store / Play Store release assets and compliance review.
 
 ## Security boundary
-The owner proof primitive is not a complete pairing system. STARK does not store or transmit an owner token, and remote WSS remains blocked. Do not expose the existing Brain WebSocket directly to the public internet. See docs/architecture/secure-mobile-pairing.md for the proposed trust flow and mandatory controls.
+The owner proof primitive is not a complete pairing system. The new mobile HMAC/policy helpers are standalone and are not yet called by the Brain server. They do not implement pairing tickets, host approval, persistent device registry, challenge expiry/replay storage, revocation, or active-session teardown. STARK does not store or transmit an owner token, and remote WSS remains blocked. Do not expose the existing Brain WebSocket directly to the public internet. See docs/architecture/secure-mobile-pairing.md for the proposed trust flow and mandatory controls.
 
 ## Safety invariant
 The mobile client advertises an empty capability list and rejects every computer.commands batch. Do not enable execution until a separately reviewed, OS-supported capability backend exists.
