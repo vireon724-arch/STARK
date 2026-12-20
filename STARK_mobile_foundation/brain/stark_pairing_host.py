@@ -21,6 +21,7 @@ from typing import Any, Callable
 
 from mobile_admin_gateway import MobileAdminGateway
 from mobile_gateway import MobileGateway, make_websocket_router
+from mobile_pairing_enrollment import MobilePairingEnrollmentGateway
 from mobile_session_authorizer import MobileSessionAuthorizer
 from owner_pairing_admin import OwnerPairingAdmin
 from persistent_mobile_pairing import PersistentMobilePairingAuthority
@@ -65,6 +66,7 @@ class PairingComponents:
     mobile_gateway: MobileGateway
     admin: OwnerPairingAdmin
     admin_gateway: MobileAdminGateway
+    enrollment_gateway: MobilePairingEnrollmentGateway
     router: Callable[[Any], Any]
 
 
@@ -89,12 +91,16 @@ def build_pairing_components(
         revoke_device=mobile_gateway.revoke_device,
     )
     admin_gateway = MobileAdminGateway(admin)
-    router = make_websocket_router(hub, mobile_gateway, admin_gateway)
+    enrollment_gateway = MobilePairingEnrollmentGateway(authority)
+    router = make_websocket_router(
+        hub, mobile_gateway, admin_gateway, enrollment_gateway
+    )
     return PairingComponents(
         authority=authority,
         mobile_gateway=mobile_gateway,
         admin=admin,
         admin_gateway=admin_gateway,
+        enrollment_gateway=enrollment_gateway,
         router=router,
     )
 
