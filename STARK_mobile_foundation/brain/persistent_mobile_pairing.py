@@ -177,6 +177,8 @@ class PersistentMobilePairingAuthority:
         if not isinstance(key_id, str) or not key_id:
             raise PersistentPairingError("invalid pairing key identifier")
         with self._lock:
+            if self._platform_key_store.get_key(key_id) is None:
+                raise PersistentPairingError("pairing key is unavailable")
             if key_id == self._platform_key_store.active_key_id():
                 raise PersistentPairingError("cannot retire the active pairing key")
             rows = self._db.execute(
