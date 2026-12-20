@@ -127,10 +127,11 @@ class PersistentMobilePairingAuthority:
         authority._aead_provider = provider
         return authority
 
-    def rotate_encryption_key(self) -> str:
+    def rotate_encryption_key(self) -> tuple[str, str]:
         """Rotate the OS-keystore key and re-encrypt every active device credential."""
         if self._platform_key_store is None or self._aead_provider is None:
             raise PersistentPairingError("production OS key store is not configured")
+        previous_key_id = self._platform_key_store.active_key_id()
         new_key_id = self._platform_key_store.rotate()
         with self._lock:
             try:
@@ -153,7 +154,7 @@ class PersistentMobilePairingAuthority:
                         (ciphertext, device_id),
                     )
                 self._db.commit()
-                return new_key_id
+                return previous_key_id, new_key_id
             except Exception:
                 self._db.rollback()
                 # The previous key is deliberately retained. A failed migration
