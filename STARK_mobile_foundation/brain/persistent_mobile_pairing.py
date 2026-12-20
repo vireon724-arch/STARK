@@ -118,15 +118,17 @@ class PersistentMobilePairingAuthority:
             )
         return ticket
 
-    def request_pairing(self, ticket: str, device_name: str) -> None:
+    def request_pairing(self, ticket: str, device_name: str, device_id: str) -> None:
         digest = self._ticket_hash(ticket)
         if not isinstance(device_name, str) or not _NAME_RE.fullmatch(device_name.strip()):
             raise PersistentPairingError("invalid device name")
+        if not isinstance(device_id, str) or not _DEVICE_RE.fullmatch(device_id):
+            raise PersistentPairingError("invalid device identifier")
         with self._lock:
             cur = self._db.execute(
-                """UPDATE pairing_tickets SET state='pending',device_name=?
+                """UPDATE pairing_tickets SET state='pending',device_name=?,device_id=?
                    WHERE ticket_hash=? AND state='issued' AND expires_at>?""",
-                (device_name.strip(), digest, self._clock()),
+                (device_name.strip(), device_id, digest, self._clock()),
             )
             if cur.rowcount != 1:
                 raise PersistentPairingError("ticket expired, unknown, or already used")
@@ -134,12 +136,13 @@ class PersistentMobilePairingAuthority:
     def list_pending_pairings(self) -> list[dict[str, str]]:
         with self._lock:
             rows = self._db.execute(
-                """SELECT ticket_hash AS request_id,device_name FROM pairing_tickets
+                """SELECT ticket_hash AS request_id,device_name,device_id FROM pairing_tickets
                    WHERE state='pending' AND expires_at>? ORDER BY expires_at""",
                 (self._clock(),),
             ).fetchall()
             return [{"request_id": row["request_id"],
-                     "device_name": row["device_name"] or "Unknown device"} for row in rows]
+                     "device_name": row["device_name"] or "Unknown device",
+                     "device_id": row["device_id"]} for row in rows]
 
     def approve_pairing_request(self, request_id: str, device_id: str) -> None:
         if not isinstance(request_id, str) or not re.fullmatch(r"[0-9a-f]{64}", request_id):
@@ -156,12 +159,12 @@ class PersistentMobilePairingAuthority:
             try:
                 self._db.execute("BEGIN IMMEDIATE")
                 row = self._db.execute(
-                    """SELECT ticket_hash FROM pairing_tickets
+                    """SELECT device_id FROM pairing_tickets
                        WHERE ticket_hash=? AND state='pending' AND expires_at>?""",
                     (request_id, self._clock()),
                 ).fetchone()
-                if row is None:
-                    raise PersistentPairingError("pairing request is not pending or has expired")
+                if row is None or row["device_id"] != device_id:
+                    raise PersistentPairingError("pairing request is not pending, expired, or bound to this device")
                 self._db.execute(
                     "INSERT INTO mobile_devices(device_id,credential_ciphertext,created_at) VALUES(?,?,?)",
                     (device_id, ciphertext, self._clock()),
