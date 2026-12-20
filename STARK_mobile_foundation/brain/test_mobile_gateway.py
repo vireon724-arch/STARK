@@ -35,6 +35,7 @@ class FakeSession:
 class FakeWebSocket:
     def __init__(self, incoming, on_challenge=None):
         self.request = SimpleNamespace(path="/v1/mobile-session")
+        self.remote_address = ("127.0.0.1", 12345)
         self.incoming = list(incoming)
         self.on_challenge = on_challenge
         self.sent = []
