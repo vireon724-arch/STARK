@@ -20,7 +20,7 @@ Review basis: source review of the current iPad Local Brain, local history store
 4. **Model provenance is integrity-pinned, not publisher-signed.** The SHA-256 digest detects altered downloads relative to the pinned value; it does not independently establish publisher identity. Keep the source URL and expected digest under review when changing model versions.
 5. **No physical iPad measurements.** Memory pressure, thermal behavior, battery use, download interruption/recovery, offline inference, and repeated load/unload still require the actual iPad A16.
 6. **No signed distribution artifact.** CI builds with signing disabled are unsigned build products, not an installable IPA. App Store distribution requires an eligible Apple Developer account, signing, and release review.
-7. **Final acceptance is not complete.** The latest iOS CI workflow passed on current head `f8bab2a61611b1c74cf41e3af1234c6f9ee93b5e` (push run #229), including automated auth, transport, storage/permission checks and unsigned iOS Debug/Release builds. The retry-last-message implementation is included in this verified commit. This does not replace physical iPad acceptance, a broader final regression review, or security/deployment review.
+7. **Final acceptance is not complete.** Push run #234 is verifying source commit `22c04d40bd2fa8e0bd2e71a19c63006d1c3cb958`. Automated authentication, transport, local storage/permission, and interrupted-turn recovery tests have passed; iOS package resolution and unsigned Debug/Release builds remain in progress. Do not treat this workflow as fully passed until those final steps succeed. This does not replace physical iPad acceptance, a broader final regression review, or security/deployment review.
 
 ## Required release decision
 
