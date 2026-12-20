@@ -43,6 +43,7 @@ struct BrainConnectionIntegrationTests {
     static func main() async {
         await testRealConnectionHandshakeSendAndDisconnect()
         await testHandshakeTimeoutCancelsSocket()
+        await testUnpairedDeviceFailsClosed()
         await testReconnectUsesFreshTransport()
         print("STARK BrainConnection integration tests passed.")
     }
@@ -97,6 +98,26 @@ struct BrainConnectionIntegrationTests {
         await waitUntil("Handshake timeout did not fire") { connection.status.contains("Timed out") }
         expect(!connection.isConnected && !connection.isConnecting, "Timeout should clear connection state.")
         expect(fake.wasCancelled, "Timeout should cancel the transport.")
+    }
+
+    private static func testUnpairedDeviceFailsClosed() async {
+        let fake = FakeBrainSocket()
+        let connection = BrainConnection(
+            handshakeTimeoutNanoseconds: 2_000_000_000,
+            deviceID: "unpaired-ipad",
+            credentialProvider: { _ in nil },
+            socketFactory: { _ in fake }
+        )
+        let connecting = Task {
+            await connection.connect(to: "ws://localhost:8765/v1/mobile-session")
+        }
+        await waitUntil("Unpaired auth.start was not sent") { !fake.sentMessages.isEmpty }
+        let sessionID = (decode(fake.sentMessages[0])["data"] as? [String: Any])?["session_id"] as? String ?? ""
+        fake.push(#"{"type":"auth.challenge","data":{"session_id":"\#(sessionID)","nonce":"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"}}"#)
+        await waitUntil("Unpaired device was not rejected") { fake.wasCancelled && connection.status.contains("not paired") }
+        expect(fake.sentMessages.count == 1, "Unpaired device must not send auth.proof or session.create.")
+        expect(!connection.isConnected, "Unpaired device must never become connected.")
+        await connecting.value
     }
 
     private static func testReconnectUsesFreshTransport() async {
