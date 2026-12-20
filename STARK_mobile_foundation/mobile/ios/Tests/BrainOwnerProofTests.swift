@@ -4,9 +4,10 @@ import Foundation
 struct BrainOwnerProofTests {
     static func main() throws {
         try testFreefallCompatibilityVectors()
+        try testMobileDeviceProofVector()
         try testNonceGeneration()
         testRejectsInvalidInputs()
-        print("STARK owner proof compatibility tests passed.")
+        print("STARK owner and mobile proof compatibility tests passed.")
     }
 
     private static func testFreefallCompatibilityVectors() throws {
@@ -27,6 +28,48 @@ struct BrainOwnerProofTests {
         expect(
             !BrainOwnerProof.verifyBrainProof(appProof!, token: token, nonce: nonce),
             "An app-role proof must never be accepted as a Brain-role proof."
+        )
+    }
+
+    private static func testMobileDeviceProofVector() throws {
+        let credential = Data((0..<32).map { UInt8($0) })
+        let nonce = "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f"
+        let proof = BrainMobileDeviceProof.makeProof(
+            credential: credential,
+            deviceID: "ipad_01",
+            nonce: nonce,
+            sessionID: "session_123"
+        )
+        expect(
+            proof == "6b42819c8321425e176e83f468419c9c12f9559d487cc243102c4ed57ff6648b",
+            "Mobile proof does not match the Python interoperability vector."
+        )
+        expect(
+            BrainMobileDeviceProof.makeProof(
+                credential: credential,
+                deviceID: "ipad_01",
+                nonce: nonce,
+                sessionID: "session_124"
+            ) != proof,
+            "Mobile proof must be bound to the session identifier."
+        )
+        expect(
+            BrainMobileDeviceProof.makeProof(
+                credential: credential,
+                deviceID: "ipad_01",
+                nonce: "short",
+                sessionID: "session_123"
+            ) == nil,
+            "Short mobile challenge nonces must be rejected."
+        )
+        expect(
+            BrainMobileDeviceProof.makeProof(
+                credential: Data(repeating: 0, count: 31),
+                deviceID: "ipad_01",
+                nonce: nonce,
+                sessionID: "session_123"
+            ) == nil,
+            "Credentials shorter than 256 bits must be rejected."
         )
     }
 
