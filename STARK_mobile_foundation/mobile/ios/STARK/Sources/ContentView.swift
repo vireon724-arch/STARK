@@ -8,6 +8,7 @@ struct ContentView: View {
     @AppStorage("stark.hasSeenLocalOnboarding") private var hasSeenLocalOnboarding = false
     @State private var showOnboarding = false
     @State private var showPermissions = false
+    @State private var showPairingAdmin = false
     @State private var showClearConfirmation = false
 
     var body: some View {
@@ -30,6 +31,15 @@ struct ContentView: View {
                     .accessibilityLabel("Tool permissions")
                     .sheet(isPresented: $showPermissions) {
                         ToolPermissionsView()
+                    }
+                    Button {
+                        showPairingAdmin = true
+                    } label: {
+                        Image(systemName: "person.badge.key")
+                    }
+                    .accessibilityLabel("Pairing administration")
+                    .sheet(isPresented: $showPairingAdmin) {
+                        PairingAdminView()
                     }
                     Button("Clear") { showClearConfirmation = true }
                         .disabled(brain.isGenerating)
