@@ -60,6 +60,8 @@ class MobileDeviceAuthTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             make_mobile_device_proof(b"short", self.device_id, self.nonce, self.session_id)
         with self.assertRaises(ValueError):
+            make_mobile_device_proof(b"x" * 48, self.device_id, self.nonce, self.session_id)
+        with self.assertRaises(ValueError):
             make_mobile_device_proof(self.credential, "", self.nonce, self.session_id)
         with self.assertRaises(ValueError):
             make_mobile_device_proof(self.credential, self.device_id, "short", self.session_id)
