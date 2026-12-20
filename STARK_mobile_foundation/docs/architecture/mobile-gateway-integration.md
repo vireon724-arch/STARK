@@ -66,3 +66,10 @@ This is a tested host-side adapter, not a production deployment. The current pai
 ## Current safe behavior
 
 The iOS app remains dry-run-only. Remote WSS/LAN connection, pairing UI, credential issuance, audio, screen capture, accessibility, automation, and computer input remain disabled. Physical iPad testing is not required for this host-side design milestone.
+
+## iOS proof interoperability checkpoint (2026-12-20)
+
+- Added `BrainMobileDeviceProof` to the iOS proof source. It implements the exact mobile role prefix and message binding used by the Python verifier: role, device ID, session ID, and fresh nonce.
+- Added a fixed cross-language HMAC-SHA256 test vector shared with the Python implementation, plus negative checks for short credentials, invalid nonce, and session-ID substitution.
+- This is only the cryptographic proof primitive. It does not yet implement the iOS three-message WebSocket handshake, secure credential provisioning, pairing UI, or production host integration. The current iOS `BrainConnection` still uses the legacy local `/v1/session` development path and remote WSS remains blocked.
+- CI runs #71 and #72 were triggered by the source/test commits; final results must be checked before calling this checkpoint verified.
