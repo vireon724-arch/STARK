@@ -12,7 +12,7 @@ from persistent_mobile_pairing import PersistentMobilePairingAuthority, Persiste
 _ROUTE = "/v1/mobile-pairing"
 _MAX_MESSAGE_BYTES = 16 * 1024
 _DEVICE_ID = re.compile(r"^[A-Za-z0-9_-]{1,128}$")
-_DEVICE_NAME = re.compile(r"^[^\\x00-\\x1f\\x7f]{1,64}$")
+_DEVICE_NAME = re.compile(r"^[^\x00-\x1f\x7f]{1,64}$")
 
 
 class MobilePairingEnrollmentGateway:
