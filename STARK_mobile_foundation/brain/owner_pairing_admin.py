@@ -92,6 +92,12 @@ class OwnerPairingAdmin:
             raise PermissionError("owner authorization required")
         return self._authority.list_pending_pairings()
 
+    def list_devices(self, nonce: str, proof: str) -> list[dict[str, object]]:
+        action, resource_id = "device.list", "active"
+        if not self._authorize(nonce, action, resource_id, proof):
+            raise PermissionError("owner authorization required")
+        return self._authority.list_active_devices()
+
     def create_ticket(self, nonce: str, proof: str) -> str:
         action, resource_id = "ticket.create", "new"
         if not self._authorize(nonce, action, resource_id, proof):
