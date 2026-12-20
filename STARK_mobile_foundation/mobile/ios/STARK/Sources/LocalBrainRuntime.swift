@@ -126,12 +126,15 @@ actor LocalLlamaEngine {
 
     func load(path: String) throws {
         guard model == nil else { return }
-        llama_backend_init()
-        backendStarted = true
+        if !backendStarted {
+            llama_backend_init()
+            backendStarted = true
+        }
 
         var modelParameters = llama_model_default_params()
         modelParameters.n_gpu_layers = 99
         guard let loadedModel = llama_model_load_from_file(path, modelParameters) else {
+            releaseBackendAfterFailedLoad()
             throw LocalBrainError.modelLoadFailed
         }
 
@@ -144,17 +147,20 @@ actor LocalLlamaEngine {
 
         guard let loadedContext = llama_init_from_model(loadedModel, contextParameters) else {
             llama_model_free(loadedModel)
+            releaseBackendAfterFailedLoad()
             throw LocalBrainError.contextCreateFailed
         }
         guard let loadedVocabulary = llama_model_get_vocab(loadedModel) else {
             llama_free(loadedContext)
             llama_model_free(loadedModel)
+            releaseBackendAfterFailedLoad()
             throw LocalBrainError.modelLoadFailed
         }
         let samplerParameters = llama_sampler_chain_default_params()
         guard let loadedSampler = llama_sampler_chain_init(samplerParameters) else {
             llama_free(loadedContext)
             llama_model_free(loadedModel)
+            releaseBackendAfterFailedLoad()
             throw LocalBrainError.inferenceFailed
         }
         llama_sampler_chain_add(loadedSampler, llama_sampler_init_temp(0.7))
@@ -163,6 +169,7 @@ actor LocalLlamaEngine {
             llama_sampler_free(loadedSampler)
             llama_free(loadedContext)
             llama_model_free(loadedModel)
+            releaseBackendAfterFailedLoad()
             throw LocalBrainError.inferenceFailed
         }
 
@@ -171,6 +178,13 @@ actor LocalLlamaEngine {
         vocabulary = loadedVocabulary
         sampler = loadedSampler
         batch = loadedBatch
+    }
+
+    private func releaseBackendAfterFailedLoad() {
+        if backendStarted {
+            llama_backend_free()
+            backendStarted = false
+        }
     }
 
     /// Releases llama.cpp allocations so the app can return model memory to iPadOS.
