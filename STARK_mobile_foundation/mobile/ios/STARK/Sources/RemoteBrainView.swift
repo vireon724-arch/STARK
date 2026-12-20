@@ -43,7 +43,7 @@ struct RemoteBrainView: View {
                 }
                 .padding(.horizontal)
 
-                Text("Remote Gateway is optional. STARK's local model continues to work offline. This connection is text-only and dry-run; computer actions remain disabled.")
+                Text("Pair this iPad in Pairing Admin first. Remote Gateway is optional; STARK's local model continues to work offline. This connection is text-only and dry-run; computer actions remain disabled.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
                     .padding(.horizontal)
