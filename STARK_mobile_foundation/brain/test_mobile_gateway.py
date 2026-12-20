@@ -204,6 +204,19 @@ class MobileGatewayTests(unittest.IsolatedAsyncioTestCase):
         await router(mobile_ws)
         self.assertEqual(mobile_ws.close_info[0], 1008)
 
+    async def test_router_rate_limits_repeated_connections_per_ip(self):
+        hub = SimpleNamespace(websocket=lambda ws: None)
+        router = __import__("mobile_gateway").make_websocket_router(hub)
+        for _ in range(30):
+            ws = FakeWebSocket([])
+            ws.request.path = "/not-supported"
+            await router(ws)
+            self.assertEqual(ws.close_info[0], 1008)
+        limited = FakeWebSocket([])
+        limited.request.path = "/not-supported"
+        await router(limited)
+        self.assertEqual(limited.close_info, (1013, "connection rate limit"))
+
     async def test_revocation_closes_active_socket(self):
         session_id = "session_01"
         entered = asyncio.Event()
