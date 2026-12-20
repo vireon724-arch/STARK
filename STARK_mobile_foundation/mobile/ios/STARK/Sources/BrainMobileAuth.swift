@@ -9,7 +9,7 @@ enum BrainMobileAuth {
         sessionID: String,
         nonce: String
     ) throws -> String {
-        guard credential.count >= 32,
+        guard credential.count == 32,
               isIdentifier(deviceID),
               isIdentifier(sessionID),
               nonce.range(of: "^[A-Za-z0-9]{32,128}$", options: .regularExpression) != nil
