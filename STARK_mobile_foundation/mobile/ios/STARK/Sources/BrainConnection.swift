@@ -24,6 +24,7 @@ final class BrainConnection: ObservableObject {
 
     @Published private(set) var isConnected = false
     @Published private(set) var isConnecting = false
+    @Published private(set) var isReconnecting = false
     @Published private(set) var status = "Not connected"
     @Published private(set) var lines: [ChatLine] = [
         ChatLine(kind: .system, text: "STARK mobile foundation is running in safe dry-run mode.")
@@ -202,8 +203,13 @@ final class BrainConnection: ObservableObject {
 
     private func scheduleReconnect() {
         guard automaticReconnectEnabled,
-              let endpoint = reconnectEndpoint,
-              maximumReconnectAttempts > 0 else { return }
+              let endpoint = reconnectEndpoint else { return }
+        guard maximumReconnectAttempts > 0 else {
+            automaticReconnectEnabled = false
+            reconnectEndpoint = nil
+            isReconnecting = false
+            return
+        }
         guard reconnectTask == nil else { return }
         guard reconnectAttempts < maximumReconnectAttempts else {
             automaticReconnectEnabled = false
