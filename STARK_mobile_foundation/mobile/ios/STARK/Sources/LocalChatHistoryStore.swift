@@ -52,10 +52,12 @@ enum LocalChatHistoryStore {
             throw LocalChatHistoryError.historyTooLarge
         }
         try data.write(to: url, options: .atomic)
+        #if os(iOS)
         try? FileManager.default.setAttributes(
             [.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication],
             ofItemAtPath: url.path
         )
+        #endif
     }
 
     static func clear() throws {
