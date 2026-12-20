@@ -156,6 +156,12 @@ class InMemoryMobilePairingAuthority:
                 device.credential, device_id, nonce, session_id, presented_proof
             )
 
+    def is_device_active(self, device_id: str) -> bool:
+        """Return whether a known device is currently approved and not revoked."""
+        with self._lock:
+            device = self._devices.get(device_id)
+            return device is not None and not device.revoked
+
     def revoke_device(self, device_id: str) -> None:
         with self._lock:
             device = self._devices.get(device_id)
