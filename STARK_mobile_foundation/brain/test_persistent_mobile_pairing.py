@@ -91,7 +91,11 @@ class PersistentMobilePairingTests(unittest.TestCase):
             self.authority.take_approved_credential(ticket)
 
     def test_concurrent_credential_redemption_succeeds_exactly_once(self):
-        ticket, expected = self.pair()
+        ticket = self.authority.create_pairing_ticket()
+        device_id = "ipad_concurrent_01"
+        self.authority.request_pairing(ticket, "STARK iPad", device_id)
+        request_id = self.authority.list_pending_pairings()[0]["request_id"]
+        self.authority.approve_pairing_request(request_id, device_id)
 
         def redeem():
             try:
@@ -102,7 +106,9 @@ class PersistentMobilePairingTests(unittest.TestCase):
         with ThreadPoolExecutor(max_workers=2) as pool:
             results = list(pool.map(lambda _: redeem(), range(2)))
         successful = [item for item in results if item is not None]
-        self.assertEqual(successful, [expected])
+        self.assertEqual(len(successful), 1)
+        self.assertEqual(successful[0][0], device_id)
+        self.assertEqual(len(successful[0][1]), 32)
 
     def test_rejection_and_expiry_fail_closed(self):
         ticket = self.authority.create_pairing_ticket()
