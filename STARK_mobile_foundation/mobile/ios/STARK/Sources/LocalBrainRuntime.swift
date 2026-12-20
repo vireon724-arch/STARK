@@ -574,25 +574,31 @@ final class LocalBrainService: ObservableObject {
         }
     }
 
-    /// Returns true when the latest user turn has no assistant reply yet.
+    /// Returns true when the latest persisted user turn has no assistant reply.
     var canRetryLastUnansweredTurn: Bool {
-        guard let lastUserIndex = lines.lastIndex(where: { $0.kind == .user }) else {
-            return false
-        }
-        return !lines[lastUserIndex...].contains(where: { $0.kind == .assistant })
+        LocalChatTurnRecovery.unansweredMessage(in: persistedChatLines) != nil
     }
 
     /// Re-queues the most recent unanswered user message without retaining a
     /// duplicate copy of the interrupted turn in local history.
     func retryLastUnansweredTurn() async {
-        guard canRetryLastUnansweredTurn,
+        guard let message = LocalChatTurnRecovery.unansweredMessage(in: persistedChatLines),
               let lastUserIndex = lines.lastIndex(where: { $0.kind == .user }) else {
             return
         }
-        let message = lines[lastUserIndex].text
         lines.removeSubrange(lastUserIndex..<lines.count)
         append(.system, "Retrying your last unanswered message locally…")
         await sendText(message)
+    }
+
+    private var persistedChatLines: [LocalStoredChatLine] {
+        lines.compactMap { line in
+            switch line.kind {
+            case .user: return LocalStoredChatLine(kind: .user, text: line.text)
+            case .assistant: return LocalStoredChatLine(kind: .assistant, text: line.text)
+            case .system: return nil
+            }
+        }
     }
 
     func clearConversation() {
