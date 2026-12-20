@@ -34,10 +34,10 @@ final class BrainConnection: ObservableObject {
 
     init(
         handshakeTimeoutNanoseconds: UInt64 = 12_000_000_000,
-        socketFactory: @escaping (URL) -> any BrainSocket = { URLSessionBrainSocket(url: $0) }
+        socketFactory: ((URL) -> any BrainSocket)? = nil
     ) {
         self.handshakeTimeoutNanoseconds = handshakeTimeoutNanoseconds
-        self.socketFactory = socketFactory
+        self.socketFactory = socketFactory ?? { URLSessionBrainSocket(url: $0) }
     }
 
     func connect(to rawAddress: String) async {
