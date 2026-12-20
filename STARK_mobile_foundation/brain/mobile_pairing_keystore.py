@@ -105,10 +105,17 @@ class PlatformPairingKeyStore:
             }
             attributes = {Security.kSecValueData: value}
             status = Security.SecItemUpdate(query, attributes)
+            # PyObjC exposes some Security.framework APIs with their out
+            # parameters as a tuple: (OSStatus, result). Normalize before
+            # comparing so a successful update is not treated as a failure.
+            if isinstance(status, tuple):
+                status = status[0]
             if status == Security.errSecItemNotFound:
                 insertion = dict(query)
                 insertion.update(attributes)
                 status = Security.SecItemAdd(insertion, None)
+                if isinstance(status, tuple):
+                    status = status[0]
             if status != Security.errSecSuccess:
                 raise RuntimeError(f"macOS Keychain write failed (OSStatus {status})")
             return
