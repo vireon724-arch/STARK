@@ -35,6 +35,51 @@ class MobileSessionAuthorizerTests(unittest.TestCase):
         self.assertEqual(session.payload["mode"], "dry-run")
         self.assertEqual(session.payload["capabilities"], [])
 
+    def test_authorized_session_ignores_all_privilege_escalation_fields(self):
+        session_id = "session_456"
+        nonce = self.authority.issue_challenge("ipad_01", session_id)
+        proof = self.authority.make_proof_for_test("ipad_01", nonce, session_id)
+        session = self.authorizer.authorize(
+            device_id="ipad_01",
+            session_id=session_id,
+            nonce=nonce,
+            proof=proof,
+            client_payload={
+                "mode": "drive",
+                "modes": ["drive", "background"],
+                "drive_consent": True,
+                "confirmations": False,
+                "capture": "screen",
+                "target_app": "PrivateApp",
+                "capabilities": ["live", "ax.query", "routines"],
+                "owner_nonce": "A" * 32,
+                "owner_proof": "f" * 64,
+                "owner_token": "never-forward",
+                "platform": "macos",
+                "displays": [{"id": 1}],
+            },
+        )
+        self.assertIsNotNone(session)
+        self.assertEqual(
+            session.payload,
+            {
+                "mode": "dry-run",
+                "modes": ["dry-run"],
+                "drive_consent": False,
+                "confirmations": True,
+                "capture": "app",
+                "capabilities": [],
+                "app_notes": False,
+            },
+        )
+        self.assertFalse(session.owner)
+        self.assertIsNone(session.owner_proof)
+
+    def test_revoked_device_cannot_authorize_new_session(self):
+        self.authority.revoke_device("ipad_01")
+        with self.assertRaises(ValueError):
+            self.authority.issue_challenge("ipad_01", "session_revoked")
+
     def test_invalid_proof_is_rejected(self):
         session_id = "session_123"
         nonce = self.authority.issue_challenge("ipad_01", session_id)
