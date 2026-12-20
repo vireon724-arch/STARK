@@ -67,11 +67,23 @@ class PlatformPairingKeyStore:
             value = item.get("CredentialBlob")
             if value is None:
                 return None
-            raw = bytes(value)
-            if not raw or len(raw) % 2:
-                raise RuntimeError("Windows Credential Manager returned an invalid blob")
             try:
-                encoded = raw.decode("utf-16-le", errors="strict").encode("ascii")
+                # pywin32 versions may expose generic CredentialBlob as a
+                # Unicode string or as the UTF-16LE byte representation.
+                # CredentialBlob is written as base64 ASCII text below so
+                # arbitrary key bytes never cross the Win32 string boundary.
+                if isinstance(value, str):
+                    encoded = value.encode("ascii", errors="strict")
+                elif isinstance(value, (bytes, bytearray, memoryview)):
+                    raw = bytes(value)
+                    if not raw:
+                        raise ValueError("empty credential blob")
+                    try:
+                        encoded = raw.decode("utf-16-le", errors="strict").encode("ascii")
+                    except UnicodeDecodeError:
+                        encoded = raw.decode("ascii", errors="strict").encode("ascii")
+                else:
+                    raise ValueError("unsupported credential blob type")
                 decoded = base64.b64decode(encoded, validate=True)
             except (UnicodeDecodeError, UnicodeEncodeError, ValueError) as exc:
                 raise RuntimeError("Windows Credential Manager returned an invalid blob") from exc
