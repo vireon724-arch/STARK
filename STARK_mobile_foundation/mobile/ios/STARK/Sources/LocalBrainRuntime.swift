@@ -22,6 +22,7 @@ enum LocalBrainError: LocalizedError {
     case inferenceFailed
     case modelNotInstalled
     case promptTooLong
+    case insufficientStorage
 
     var errorDescription: String? {
         switch self {
@@ -33,6 +34,7 @@ enum LocalBrainError: LocalizedError {
         case .inferenceFailed: return "Local AI generation failed. Try a shorter message."
         case .modelNotInstalled: return "Download the local model once before starting offline Brain."
         case .promptTooLong: return "This message and its context exceed the local model's context window. Clear the chat or send a shorter message."
+        case .insufficientStorage: return "Not enough free iPad storage for the local model. Free up space and try again."
         }
     }
 }
@@ -62,6 +64,15 @@ enum LocalModelStore {
             }.value
             if digest == LocalModelCatalog.sha256 { return destination }
             try FileManager.default.removeItem(at: destination)
+        }
+
+        let filesystem = try FileManager.default.attributesOfFileSystem(
+            forPath: destination.deletingLastPathComponent().path
+        )
+        let availableBytes = (filesystem[.systemFreeSize] as? NSNumber)?.int64Value ?? 0
+        // Leave headroom for the temporary download, installed model, and app operation.
+        guard availableBytes >= 1_600_000_000 else {
+            throw LocalBrainError.insufficientStorage
         }
 
         let (temporaryURL, response) = try await URLSession.shared.download(from: LocalModelCatalog.downloadURL)
