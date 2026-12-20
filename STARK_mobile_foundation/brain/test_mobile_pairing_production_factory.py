@@ -47,6 +47,33 @@ class ProductionPairingFactoryTests(unittest.TestCase):
                 self.assertEqual(len(credential), 32)
                 authority.close()
 
+    def test_failed_key_rotation_restores_previous_active_key(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = os.path.join(directory, "pairing.sqlite3")
+            store = TestOnlyKeyStore()
+            with patch("mobile_pairing_keystore.PlatformPairingKeyStore", return_value=store):
+                authority = PersistentMobilePairingAuthority.from_platform_keystore(path)
+                old_id = store.active_key_id()
+                ticket = authority.create_pairing_ticket()
+                authority.request_pairing(ticket, "STARK iPad", "ipad_rotation_rollback")
+                request = authority.list_pending_pairings()[0]
+                authority.approve_pairing_request(request["request_id"], "ipad_rotation_rollback")
+
+                original_encrypt = authority._encrypt
+                authority._encrypt = lambda *_args: (_ for _ in ()).throw(RuntimeError("test failure"))
+                with self.assertRaises(RuntimeError):
+                    authority.rotate_encryption_key()
+                authority._encrypt = original_encrypt
+
+                self.assertEqual(store.active_key_id(), old_id)
+                self.assertEqual(set(store.keys), {old_id})
+                device_id, credential = authority.take_approved_credential(
+                    ticket, expected_device_id="ipad_rotation_rollback"
+                )
+                self.assertEqual(device_id, "ipad_rotation_rollback")
+                self.assertEqual(len(credential), 32)
+                authority.close()
+
     def test_factory_encrypts_credentials_with_aead_and_reopens_them(self):
         with tempfile.TemporaryDirectory() as directory:
             path = os.path.join(directory, "pairing.sqlite3")
