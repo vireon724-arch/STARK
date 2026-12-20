@@ -22,6 +22,12 @@ Review basis: source review of the current iPad Local Brain, local history store
 6. **No signed distribution artifact.** CI builds with signing disabled are unsigned build products, not an installable IPA. App Store distribution requires an eligible Apple Developer account, signing, and release review.
 7. **Final acceptance is not complete.** Current PR-head workflows #50650538090 (push) and #50650544355 (PR) passed on `7f9dcf547d22f8f914e516f169a7dad3b08f67a2`: restricted mobile authentication, endpoint validation, HMAC compatibility, owner-proof compatibility, Keychain credential storage, transport/lifecycle, localhost WebSocket smoke, local history/recovery/default-deny permission tests, iOS package resolution, unsigned Debug/Release builds, and build artifact upload all succeeded. This does not replace native pairing deployment, physical iPad acceptance, a broader final regression review, or security/deployment review.
 
+## Latest pairing concurrency review
+
+The persistent pairing authority now performs challenge consumption, credential decryption, and HMAC proof verification inside the same `BEGIN IMMEDIATE` transaction, while checking that the device is not revoked. This serializes proof verification against revocation and prevents a concurrent revoke from racing between challenge consumption and proof acceptance. Input validation rejects blank identifiers/nonces/proofs and credentials that are not exactly 32 bytes. Regression tests cover concurrent verification (exactly one succeeds) and session binding (a wrong-session attempt does not consume the valid session's challenge).
+
+The latest PR-head commit `5354b3c2c5280d614ae95e04ae4b1f826753f144` passed both push workflow #50655223443 and pull-request workflow #50655226583. Both runs completed the restricted Python/Swift security and lifecycle tests, iOS package resolution, unsigned iOS Debug and Release builds, and build-product upload. This is CI verification only; it is not a penetration test, production crypto approval, pairing deployment, or physical iPad acceptance.
+
 ## Required release decision
 
 Do not call STARK production-ready or enable remote Gateway/tool execution until every blocker above is closed and the complete automated and physical-device acceptance suites pass. The safe current release boundary is local-only chat with disabled tools and no paired remote Gateway.
