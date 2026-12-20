@@ -56,10 +56,14 @@ class MobileGateway:
         authorizer: MobileSessionAuthorizer,
         *,
         session_factory: Callable[..., Any] | None = None,
+        max_active_sessions: int = 8,
     ) -> None:
         self._hub = hub
         self._authorizer = authorizer
+        if not isinstance(max_active_sessions, int) or not 1 <= max_active_sessions <= 32:
+            raise ValueError("mobile session limit must be between 1 and 32")
         self._session_factory = session_factory
+        self._max_active_sessions = max_active_sessions
         self.mobile_sessions: set[Any] = set()
         self._active: dict[str, _ActiveMobileSession] = {}
         self._lock = asyncio.Lock()
@@ -117,6 +121,8 @@ class MobileGateway:
                 async with self._lock:
                     if device_id in self._active:
                         raise ValueError("device already has an active session")
+                    if len(self._active) >= self._max_active_sessions:
+                        raise ValueError("mobile session capacity reached")
 
                 nonce = self._authorizer.issue_challenge(device_id, session_id)
                 await self._send(websocket, "auth.challenge", {"session_id": session_id, "nonce": nonce})
@@ -143,8 +149,12 @@ class MobileGateway:
                     raise ValueError("session.create required")
 
                 async with self._lock:
-                    if device_id in self._active or not self._authorizer.is_device_active(device_id):
-                        raise ValueError("device is no longer authorized")
+                    if (
+                        device_id in self._active
+                        or len(self._active) >= self._max_active_sessions
+                        or not self._authorizer.is_device_active(device_id)
+                    ):
+                        raise ValueError("device is no longer authorized or capacity is full")
                     session = self._new_session(websocket)
                     # Bind the Freefall session identifier to the challenge
                     # identifier. Never accept a client-provided owner proof.
