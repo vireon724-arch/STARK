@@ -170,33 +170,19 @@ final class BrainConnection: ObservableObject {
                     return
                 }
 
-                guard
-                    let object = try JSONSerialization.jsonObject(with: data) as? [String: Any],
-                    let type = object["type"] as? String,
-                    let payload = object["data"] as? [String: Any]
-                else {
+                guard let envelope = BrainEnvelope.decode(data) else {
                     disconnect(keepStatus: true)
-                    status = "Rejected malformed protocol envelope. Required fields: type and data."
+                    status = "Rejected malformed protocol envelope. Required fields: type and data; session must be a valid identifier when present."
                     appendLine(.system, status)
                     return
                 }
 
-                let envelopeSession: String?
-                if let rawSession = object["session"] {
-                    guard let value = rawSession as? String,
-                          !value.isEmpty,
-                          value.lengthOfBytes(using: .utf8) <= Self.maximumIdentifierBytes else {
-                        disconnect(keepStatus: true)
-                        status = "Rejected malformed protocol envelope: invalid session identifier."
-                        appendLine(.system, status)
-                        return
-                    }
-                    envelopeSession = value
-                } else {
-                    envelopeSession = nil
-                }
-
-                await handle(type: type, data: payload, envelopeSession: envelopeSession, using: task)
+                await handle(
+                    type: envelope.type,
+                    data: envelope.data,
+                    envelopeSession: envelope.session,
+                    using: task
+                )
             } catch {
                 guard socket === task else { return }
                 let message = "Connection ended: \(error.localizedDescription)"
