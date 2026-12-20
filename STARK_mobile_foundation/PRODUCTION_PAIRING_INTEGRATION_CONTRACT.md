@@ -1,122 +1,95 @@
 # STARK production pairing integration contract
 
-Status: partially implemented. The AES-256-GCM envelope and macOS Keychain / Windows Credential Manager adapters are now present, but the owner-admin API, native approval UI, redemption transport, and Gateway deployment integration remain incomplete. This is not authorization to expose the Gateway.
-
-This document defines the minimum interfaces and security gates for replacing the test-only pairing cipher and connecting the persistent pairing authority to a real host deployment. No production endpoint, cryptographic provider, pairing UI, or network listener is enabled by this document.
+Status: **implementation in progress; deployment acceptance is not complete.** The production AEAD/key-store implementation, owner-authenticated administration, iPad pairing UI, ticket redemption route, and opt-in host composition now exist in code. CI and real host/iPad acceptance remain release gates. The stock Freefall `serve` entry point is not modified; the STARK wrapper is an explicit alternate host entry point.
 
 ## 1. Security invariants
 
 1. A mobile device is not trusted because it can reach the host, knows a device ID, or possesses a pairing ticket.
-2. Pairing requires an authenticated owner session and a distinct, explicit owner approval decision for the exact device request.
-3. Mobile credentials are unique per device, exactly 32 random bytes, never shared with desktop-owner credentials, and never returned after initial redemption.
-4. Every credential lookup, challenge, proof, session, approval, and revocation is bound to a stable device ID and the relevant session/request identifiers.
-5. Revocation is authoritative. No new session may be created after revocation commits; existing sessions must be closed.
-6. Fail closed on malformed input, missing keys, unavailable crypto, database errors, clock uncertainty beyond policy, or incomplete authorization.
-7. The mobile Gateway remains disabled until all deployment gates in this contract are met. No public/LAN listener is permitted as part of this work.
+2. Pairing requires a fresh owner-authenticated proof and explicit approval of the exact device request.
+3. Mobile credentials are unique per device, exactly 32 random bytes, separate from owner credentials, and delivered only through one-time ticket redemption.
+4. Every credential lookup, challenge, proof, session, approval, and revocation is bound to stable device/request/session identifiers.
+5. Revocation is authoritative. It removes the stored credential ciphertext, invalidates challenges, and closes the active socket.
+6. Malformed input, missing keys, unavailable crypto, database errors, expired challenges, and incomplete authorization fail closed.
+7. The stock Freefall Gateway remains unchanged. STARK routes are mounted only through the explicit host wrapper. Loopback is the default; remote access requires an explicit TLS deployment configuration.
 
-## 2. Production AEAD provider boundary
+## 2. Production AEAD and key management
 
-The persistent pairing authority must receive a production implementation through a narrow provider interface. The provider must use a maintained, independently reviewed cryptographic library and an authenticated-encryption construction such as AES-256-GCM or ChaCha20-Poly1305. The project must not implement primitives, nonce generation, KDFs, or encryption modes itself.
+Implemented under `STARK_mobile_foundation/brain`:
 
-Required conceptual operations:
+- `mobile_pairing_aead.py`: versioned AES-256-GCM envelopes using the maintained `cryptography` library, fresh 96-bit random nonces, a 128-bit authentication tag, embedded key IDs, and authenticated purpose/version plus caller-supplied associated data.
+- `mobile_pairing_keystore.py`: macOS login Keychain and Windows per-user Credential Manager adapters. Unsupported platforms fail closed. Key material is not stored in SQLite, environment variables, source files, or app bundles.
+- `PersistentMobilePairingAuthority.from_platform_keystore(...)`: production factory with a key-store service namespace derived from the stable database path.
+- `rotate_encryption_key()`: switches to a new key and transactionally re-encrypts all active device credentials. On migration failure, it rolls back the database and restores the previous active key; old key material is retained unless safe cleanup succeeds.
+- `retire_encryption_key(key_id)`: refuses to retire the active key or any key still used by an active device. Revocation clears that device's ciphertext so obsolete keys can eventually be retired.
 
-- `seal(plaintext, associated_data) -> { key_id, nonce, ciphertext, tag }`
-- `open(key_id, nonce, ciphertext, tag, associated_data) -> plaintext | authentication_failure`
+Tests cover tampering, wrong associated data, fresh nonces, missing keys, rotation, rollback, retirement, and production-factory wiring. The Keychain adapter test uses a simulated Security.framework; real login Keychain and Windows Credential Manager behavior still needs host-platform acceptance testing.
 
-The concrete API may differ, but it must preserve these properties:
+## 3. Owner-authenticated pairing administration
 
-- A 256-bit credential is generated with the operating system's cryptographically secure random generator.
-- Each encryption uses a nonce/IV generated according to the selected library's documented requirements. Uniqueness requirements must be enforced per key; nonce reuse is a release-blocking defect.
-- The key identifier and schema/version are stored with the ciphertext. Key material is held outside SQLite in an OS keystore, KMS, or HSM appropriate to the host deployment.
-- Associated data is encoded canonically and binds at least the schema version, record purpose, device ID, and credential record ID. Values must be length-delimited or otherwise unambiguously encoded.
-- Authentication failure, unknown key ID, malformed nonce/tag, and unsupported schema all fail closed. There is no plaintext fallback.
-- Secrets, plaintext credentials, nonces, proofs, tickets, and decrypted values are never written to logs, analytics, crash reports, or error strings.
-- Key rotation supports a controlled active key and older decrypt-only keys during migration. Retirement is allowed only after all records encrypted under that key have been safely re-encrypted or revoked.
-- Backup/restore and disaster recovery procedures must preserve key availability without exporting raw key material into application data or source control.
+Implemented:
 
-**Forbidden:** the test cipher, hard-coded keys, static nonces, app-bundled master keys, homemade cryptography, silent key regeneration, or treating a hash as reversible encryption.
+- `owner_pairing_admin.py` provides owner-only ticket creation, pending-request listing, exact-request approval/rejection, device revocation, and key rotation/retirement.
+- Every operation uses a fresh 32-byte server challenge stored by hash with a short expiry. The HMAC is domain-separated from Freefall session-owner proofs and binds the nonce, exact action, and exact resource ID.
+- Challenge consumption is atomic and one-time. Wrong action/resource attempts consume the challenge and are denied.
+- `mobile_admin_gateway.py` exposes the opt-in `/v1/mobile-admin` route. The owner token is never sent over the wire; only the action-bound HMAC proof is sent.
+- `OwnerAdminAuditLog` writes action/resource/outcome records without tickets, credentials, proofs, or key material. Logs are private and rotated at a bounded size.
+- The iPad's `BrainOwnerTokenStore` keeps the host owner token in a separate, non-synchronizable, device-only Keychain item.
 
-## 3. Owner-authenticated administration
+The owner token is the same secret used by the trusted Freefall owner context. The iPad UI must be used only by the host owner; a mobile-device credential cannot administer pairing.
 
-Administrative pairing operations must be reachable only inside an authenticated owner context. Mobile-device authentication is not sufficient to authorize administration.
+## 4. iPad pairing and credential redemption
 
-The host must validate an owner session using the existing, separately reviewed owner-authentication mechanism. It must then require a fresh, purpose-bound owner authorization for sensitive state changes. The exact mechanism must be reviewed against the host deployment before implementation.
+Implemented:
 
-Minimum operations:
+- `PairingAdminView`: secure host endpoint and owner-token setup, one-time ticket creation, pending request listing, exact-device approve/reject, device revocation, and pairing-key rotation/retirement.
+- `PairingAdminClient`: action-bound owner proof exchange with the host admin route.
+- `MobilePairingEnrollmentGateway`: opt-in `/v1/mobile-pairing` request and redemption route. A ticket is bound to one device ID; redemption checks the expected device ID and consumes the ticket once.
+- `PairingEnrollmentClient`: requests approval, redeems an approved credential, verifies the returned device ID and fixed 32-byte credential length, then stores the credential in the device-only mobile Keychain. It does not report success unless Keychain storage succeeds.
+- If Keychain storage fails after redemption, the UI attempts owner-authenticated revocation when the owner token is available and instructs the owner to revoke/re-pair if that cannot be confirmed.
 
-- Create a pairing request associated with a server-generated request ID and the requesting device ID.
-- List pending requests with minimal identifying metadata.
-- Approve or reject one exact pending request.
-- Redeem an approved credential exactly once through an authenticated, confidential channel.
-- List active/revoked devices without exposing credential material.
-- Revoke one exact device and close its active mobile sessions.
+Approval is never inferred from a request, screen visibility, or ticket possession.
 
-Authorization checks must be server-side for every operation. UI visibility is not an authorization boundary. Reject requests missing an owner identity, owner session, fresh authorization, request/device binding, or required audit context.
+## 5. Gateway security and reconnect behavior
 
-## 4. Pairing lifecycle and ordering
+Implemented:
 
-1. **Request:** the client creates a pairing request. The host assigns an unpredictable request ID and records the client device ID and expiry.
-2. **Owner review:** the owner sees the request and explicitly approves or rejects that exact device. Approval is not inferred from opening a screen or listing requests.
-3. **Issuance:** after approval, the host generates a fresh 32-byte credential and stores only its AEAD-protected representation. The request transitions atomically to approved/issued.
-4. **Redemption:** the credential is delivered once over an authenticated confidential channel. Redemption is one-time and atomic; replay returns no credential.
-5. **Client storage:** the iPad stores the credential in device-only, non-synchronizable Keychain storage. Failure to store must not report pairing success.
-6. **Authentication:** each session uses a fresh, short-lived, single-use challenge and a proof bound to device ID, challenge nonce, and session ID. A challenge is consumed exactly once.
-7. **Session creation:** check device status and proof within a transactionally consistent authorization boundary before creating a mobile session.
-8. **Revocation:** mark the device revoked atomically before closing sessions. Session creation racing with revocation must resolve to denial if revocation commits first; active sockets are closed outside internal locks to avoid lock-order deadlocks.
-9. **Removal:** client-side credential deletion is best-effort cleanup, not the security control. Host revocation remains authoritative.
+- `stark_pairing_host.py` composes the pinned Freefall Hub, persistent authority, mobile session route, owner-admin route, and enrollment route. `stark_pairing_host_cli.py` is the opt-in command entry point.
+- The host wrapper defaults to `127.0.0.1`. A non-loopback bind requires `--allow-remote`, a TLS certificate/key, and an exact Origin allowlist including `https://stark.local`.
+- The iPad sends the fixed STARK app Origin and uses normal URLSession certificate/hostname validation. No trust-all or certificate bypass is present.
+- Remote plaintext WebSocket peers are rejected by mobile, admin, and enrollment handlers. Loopback plaintext is allowed for local development.
+- The router applies per-IP active-connection and per-minute connection limits; the mobile Gateway caps active mobile sessions at eight. Message sizes, handshakes, idle timeouts, ping timeouts, and close timeouts are bounded.
+- Mobile sessions remain separate from desktop-owner sessions, text-only, and dry-run. Computer commands are rejected; no tool executor is wired.
+- Revocation closes active sessions outside the internal lock.
+- `BrainConnection` supports loopback WS or certificate-validated remote WSS and bounded exponential reconnect (up to five attempts). It uses a fresh session ID and fresh challenge after each reconnect, stops on policy close/revocation (1008), and stops immediately on manual disconnect.
 
-## 5. Transport and deployment requirements
-
-Before any non-loopback deployment:
-
-- Use authenticated WSS with normal certificate-chain and hostname validation. No certificate-validation bypass or trust-all mode.
-- Define an explicit host/origin allowlist and deployment-specific network boundary.
-- Apply request-size, connection, concurrency, and rate limits before expensive work.
-- Use bounded handshake and idle timeouts; reject malformed envelopes and unsupported message types.
-- Prevent cross-protocol confusion between desktop owner sessions and mobile sessions.
-- Keep mobile messages text-only and dry-run until separate tool-execution security review and user consent design are approved.
-- Do not expose debug endpoints, pairing secrets, stack traces, or internal state.
-- Keep the Gateway disabled by default and provide an explicit deployment kill switch.
-- Complete a threat model and deployment review for the actual host, network, certificate lifecycle, backup model, and operational access.
-
-Loopback development transport does not establish that remote deployment is safe.
+Remote access is still opt-in and must not be enabled until the actual host, certificate lifecycle, Origin allowlist, firewall/network boundary, and deployment are reviewed.
 
 ## 6. Audit and privacy
 
-Record security-relevant events with timestamps, request IDs, device IDs, outcome codes, and owner identity where applicable. Do not log secrets or raw authentication material. Audit records must be access-controlled, bounded/rotated, and protected against ordinary client modification.
+The host audit log records timestamp, operation, resource ID, and authorization outcome. It does not include tickets, owner tokens, proofs, mobile credentials, ciphertext, or decrypted values. The log is access-controlled and rotated. The iPad stores owner and mobile credentials in separate device-only Keychain services.
 
-The UI must explain what device is being paired, what the mobile client can access, what data remains local, and what data is transmitted. Approval and revocation must be clear, deliberate actions. No hidden background pairing.
+Mobile messages remain text-only. Computer control, screen/audio capture, accessibility, arbitrary tool execution, remote AI provider calls, and automatic approval remain disabled.
 
-## 7. Required verification before integration is accepted
+## 7. Required verification before acceptance
 
-### Cryptographic provider
-- Known-answer tests supplied by the selected vetted library/provider.
-- Round-trip seal/open tests and tamper tests for ciphertext, tag, nonce, key ID, and associated data.
-- Cross-device/process restart tests proving stable key availability.
-- Key rotation and retirement tests, including unavailable/unknown key behavior.
-- Review confirming nonce policy and no key material in logs, repository, app bundle, or SQLite plaintext.
+### Automated CI
+- Python pairing/AEAD/keystore/owner-admin/enrollment/Gateway tests on the exact latest PR head.
+- Swift owner proof, owner-token Keychain, pairing-admin client, enrollment client, connection lifecycle/reconnect tests.
+- iOS Debug and Release builds and package resolution.
+- No claim of passing until the exact head's workflow jobs complete successfully.
 
-### Pairing and authorization
-- Unauthenticated owner operations are denied.
-- A mobile credential cannot approve or administer pairing.
-- Approval is bound to the exact request ID and device ID.
-- Reject, expiry, duplicate approval, duplicate redemption, and replay are denied.
-- Concurrent redemption yields exactly one credential delivery.
-- Wrong-device, wrong-session, wrong-nonce, malformed, and revoked-device proofs are denied.
-- Concurrent verification/revocation and session-creation/revocation tests prove the documented ordering.
-- Revoked devices cannot reconnect; existing sessions close.
-- Database interruption and crypto-provider failure leave no partially trusted state.
-
-### Client and deployment
-- Keychain persistence, device-only accessibility, deletion, and failed-write behavior verified on physical iPad.
-- Certificate validation, origin policy, rate limits, resource limits, timeout, and kill switch tested in the intended deployment environment.
-- Privacy disclosures and owner approval/revocation UI reviewed.
-- Security review signs off before any remote listener is enabled.
+### Real host and iPad
+- Verify actual macOS Keychain and Windows Credential Manager creation, persistence, access prompts, rotation, rollback, and retirement.
+- Verify the host wrapper on the intended host OS, including private state directory and audit permissions.
+- Verify the certificate chain, hostname validation, exact Origin allowlist, firewall rules, remote opt-in, and shutdown/restart behavior.
+- On physical iPad, verify owner-token Keychain storage, mobile credential Keychain storage, approval/rejection, redemption, revocation, reconnect, background/foreground lifecycle, and offline local-model operation.
+- Review backup/restore, database migration, clock/expiry behavior, audit retention, and operational recovery.
+- Complete a security review of the actual deployment before enabling remote access.
 
 ## 8. Explicit non-goals
 
-This contract does not authorize computer control, screen/audio capture, accessibility actions, arbitrary tool execution, remote AI provider calls, LAN/public access, or automatic approval. Each requires a separate capability design, threat review, permission UX, and explicit approval.
+This work does not authorize computer control, screen/audio capture, accessibility actions, arbitrary tool execution, remote AI provider calls, automatic approval, or public exposure by default. Each requires a separate capability design, threat review, permission UX, and explicit approval.
 
 ## 9. Acceptance rule
 
-The integration is **not complete** until a production AEAD/key provider is selected and reviewed, owner-authenticated administration and explicit approval UI are implemented, one-time redemption and revocation are integrated end-to-end, all required tests pass, and the actual deployment is reviewed. Until then, the test cipher remains test-only and the Gateway remains disabled.
+The five requested workstreams are not considered finished until the exact latest code passes CI, the host wrapper and OS keystore are verified on supported host platforms, the physical iPad flow is accepted, and the actual deployment is security-reviewed. Until those checks are complete, remote access remains opt-in and must stay disabled by default.
