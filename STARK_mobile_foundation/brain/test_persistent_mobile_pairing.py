@@ -205,11 +205,15 @@ class PersistentMobilePairingTests(unittest.TestCase):
 
     def test_ciphertext_authentication_failure_rejects_credential(self):
         _, (device_id, credential) = self.pair()
-        with sqlite3.connect(self.path) as db:
-            ciphertext = db.execute(
-                "SELECT credential_ciphertext FROM mobile_devices WHERE device_id=?",
-                (device_id,),
-            ).fetchone()[0]
+        db = sqlite3.connect(self.path)
+        try:
+            with db:
+                ciphertext = db.execute(
+                    "SELECT credential_ciphertext FROM mobile_devices WHERE device_id=?",
+                    (device_id,),
+                ).fetchone()[0]
+        finally:
+            db.close()
         self.assertNotIn(credential, ciphertext)
         self.assertNotEqual(ciphertext, credential)
         # A wrong external key/provider must fail closed when decrypting.
