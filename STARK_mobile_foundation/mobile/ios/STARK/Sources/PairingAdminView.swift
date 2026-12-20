@@ -2,6 +2,7 @@ import SwiftUI
 
 struct PairingAdminView: View {
     @State private var endpoint = ""
+    @State private var enrollmentEndpoint = ""
     @State private var ownerTokenInput = ""
     @State private var hasStoredOwnerToken = false
     @State private var pending: [PairingPendingRequest] = []
@@ -20,6 +21,14 @@ struct PairingAdminView: View {
                     TextField(
                         "wss://host.example:8765/v1/mobile-admin",
                         text: $endpoint
+                    )
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .keyboardType(.URL)
+
+                    TextField(
+                        "wss://host.example:8765/v1/mobile-pairing",
+                        text: $enrollmentEndpoint
                     )
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
@@ -161,7 +170,7 @@ struct PairingAdminView: View {
     }
 
     private var canEnroll: Bool {
-        !endpoint.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        !enrollmentEndpoint.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
     private func saveOwnerToken() {
@@ -186,7 +195,7 @@ struct PairingAdminView: View {
         let deviceID = BrainMobileIdentity.loadOrCreate()
         await runOperation {
             try await enrollmentClient.requestPairing(
-                endpoint: endpoint,
+                endpoint: enrollmentEndpoint,
                 ticket: pairingTicket.trimmingCharacters(in: .whitespacesAndNewlines),
                 deviceID: deviceID,
                 deviceName: "STARK iPad"
@@ -200,7 +209,7 @@ struct PairingAdminView: View {
         await runOperation {
             do {
                 try await enrollmentClient.redeemApprovedCredential(
-                    endpoint: endpoint,
+                    endpoint: enrollmentEndpoint,
                     ticket: pairingTicket.trimmingCharacters(in: .whitespacesAndNewlines),
                     deviceID: deviceID
                 )
