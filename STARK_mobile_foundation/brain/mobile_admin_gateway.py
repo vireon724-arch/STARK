@@ -13,6 +13,7 @@ import re
 from typing import Any
 
 from owner_pairing_admin import OwnerPairingAdmin
+from mobile_gateway import _confidential_transport
 
 _ROUTE = "/v1/mobile-admin"
 _MAX_MESSAGE_BYTES = 16 * 1024
@@ -75,6 +76,9 @@ class MobileAdminGateway:
     async def __call__(self, websocket: Any) -> None:
         if getattr(getattr(websocket, "request", None), "path", None) != _ROUTE:
             await websocket.close(1008, "admin route only")
+            return
+        if not _confidential_transport(websocket):
+            await websocket.close(1008, "secure transport required")
             return
         try:
             async with asyncio.timeout(10):
