@@ -107,3 +107,5 @@ jobs:
             -sdk iphonesimulator \
             -destination 'generic/platform=iOS Simulator' \
             CODE_SIGNING_ALLOWED=NO
+
+# Persistent pairing registry CI verification checkpoint.
