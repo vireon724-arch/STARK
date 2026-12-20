@@ -10,7 +10,6 @@ from dataclasses import dataclass
 from typing import Any
 
 from mobile_device_auth import mobile_session_payload
-from mobile_pairing_state import InMemoryMobilePairingAuthority
 
 
 @dataclass(frozen=True)
@@ -25,7 +24,7 @@ class AuthorizedMobileSession:
 class MobileSessionAuthorizer:
     """Consume a fresh challenge and produce a least-privilege mobile session."""
 
-    def __init__(self, authority: InMemoryMobilePairingAuthority):
+    def __init__(self, authority: Any):
         self._authority = authority
 
     def issue_challenge(self, device_id: str, session_id: str) -> str:
