@@ -177,6 +177,19 @@ struct ContentView: View {
                         }
                         .id(line.id)
                     }
+                    if brain.canRetryLastUnansweredTurn && !brain.isGenerating && brain.isReady {
+                        HStack {
+                            Button {
+                                Task { await brain.retryLastUnansweredTurn() }
+                            } label: {
+                                Label("Retry last message", systemImage: "arrow.clockwise")
+                                    .font(.subheadline.weight(.semibold))
+                            }
+                            .buttonStyle(.bordered)
+                            Spacer()
+                        }
+                        .padding(.horizontal)
+                    }
                     if brain.isGenerating {
                         HStack {
                             ProgressView()
