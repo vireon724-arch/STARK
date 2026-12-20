@@ -115,3 +115,46 @@ enum BrainOwnerProofError: LocalizedError {
         }
     }
 }
+
+
+/// Implements the role-separated STARK mobile-device proof used by
+/// /v1/mobile-session. This credential is not a Freefall desktop owner token.
+enum BrainMobileDeviceProof {
+    static func makeProof(
+        credential: Data,
+        deviceID: String,
+        nonce: String,
+        sessionID: String
+    ) -> String? {
+        guard credential.count >= 32,
+              isIdentifier(deviceID),
+              isIdentifier(sessionID),
+              isNonce(nonce) else {
+            return nil
+        }
+
+        let message = Data(
+            ("stark mobile device\n" + deviceID + "\n" + sessionID + "\n" + nonce).utf8
+        )
+        let key = SymmetricKey(data: credential)
+        let code = HMAC<SHA256>.authenticationCode(for: message, using: key)
+        return code.map { String(format: "%02x", $0) }.joined()
+    }
+
+    private static func isIdentifier(_ value: String) -> Bool {
+        let bytes = Array(value.utf8)
+        guard (1...128).contains(bytes.count) else { return false }
+        return bytes.allSatisfy {
+            (48...57).contains($0) || (65...90).contains($0)
+                || (97...122).contains($0) || $0 == 45 || $0 == 95
+        }
+    }
+
+    private static func isNonce(_ value: String) -> Bool {
+        let bytes = Array(value.utf8)
+        guard (32...128).contains(bytes.count) else { return false }
+        return bytes.allSatisfy {
+            (48...57).contains($0) || (65...90).contains($0) || (97...122).contains($0)
+        }
+    }
+}
