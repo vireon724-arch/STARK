@@ -55,7 +55,7 @@ class PersistentMobilePairingTests(unittest.TestCase):
 
     def pair(self, device_id="ipad_persistent_01"):
         ticket = self.authority.create_pairing_ticket()
-        self.authority.request_pairing(ticket, "STARK iPad")
+        self.authority.request_pairing(ticket, "STARK iPad", device_id)
         pending = self.authority.list_pending_pairings()
         self.assertEqual(len(pending), 1)
         self.authority.approve_pairing_request(pending[0]["request_id"], device_id)
@@ -80,7 +80,7 @@ class PersistentMobilePairingTests(unittest.TestCase):
 
     def test_rejection_and_expiry_fail_closed(self):
         ticket = self.authority.create_pairing_ticket()
-        self.authority.request_pairing(ticket, "Unknown iPad")
+        self.authority.request_pairing(ticket, "Unknown iPad", "ipad_unknown_01")
         request_id = self.authority.list_pending_pairings()[0]["request_id"]
         self.authority.reject_pairing_request(request_id)
         self.assertEqual(self.authority.list_pending_pairings(), [])
@@ -90,7 +90,7 @@ class PersistentMobilePairingTests(unittest.TestCase):
         expired = self.authority.create_pairing_ticket()
         self.now += 61
         with self.assertRaises(PersistentPairingError):
-            self.authority.request_pairing(expired, "Late iPad")
+            self.authority.request_pairing(expired, "Late iPad", "ipad_late_01")
 
     def test_revocation_survives_restart_and_invalidates_challenge(self):
         _, (device_id, credential) = self.pair()
