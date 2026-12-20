@@ -20,6 +20,11 @@
 - Server-side mobile session policy helper that forces dry-run, no Drive consent, confirmations on, no target app/screen capture, empty capabilities, and app notes off.
 - Unit tests for proof role separation, device/nonce/session binding, malformed inputs, and policy override.
 - CI compatibility vectors for app and Brain proof roles, Keychain tests, transport integration, lifecycle, WebSocket smoke, and iOS Simulator build.
+- Pinned Freefall v1 `SessionCreate` contract fixture (upstream commit `67d375713405aab12cea4bc5eadab121d822af71`) plus a standard-library contract test that checks the server-owned mobile payload against its allowed fields and safe values.
+
+## Verification snapshot
+- GitHub Actions runs #52 and #53 completed successfully on 2026-12-20. Both included the Python mobile-auth tests, endpoint validation, owner-proof compatibility, Keychain, transport integration, lifecycle, localhost WebSocket smoke test, and iOS Simulator build.
+- The new pinned protocol contract test was added after run #53 and has not yet been executed by CI; trigger the workflow again before treating that test as verified.
 
 ## Not implemented yet
 - Per-device mobile identity and host-approved pairing.
