@@ -112,6 +112,7 @@ jobs:
             -scheme STARK \
             -sdk iphoneos \
             -destination 'generic/platform=iOS' \
+            -derivedDataPath "$RUNNER_TEMP/STARKDerivedData" \
             CODE_SIGNING_ALLOWED=NO
 
       - name: Build iOS device Release app
@@ -122,6 +123,17 @@ jobs:
             -configuration Release \
             -sdk iphoneos \
             -destination 'generic/platform=iOS' \
+            -derivedDataPath "$RUNNER_TEMP/STARKDerivedData" \
             CODE_SIGNING_ALLOWED=NO
+
+      - name: Upload unsigned iOS build products for inspection
+        uses: actions/upload-artifact@v4
+        with:
+          name: stark-unsigned-ios-builds
+          if-no-files-found: error
+          retention-days: 7
+          path: |
+            ${{ runner.temp }}/STARKDerivedData/Build/Products/Debug-iphoneos/STARK.app
+            ${{ runner.temp }}/STARKDerivedData/Build/Products/Release-iphoneos/STARK.app
 
 # Persistent pairing registry CI verification checkpoint.
