@@ -18,6 +18,14 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Run BrainEndpoint validation tests
+        run: |
+          swiftc \
+            STARK_mobile_foundation/mobile/ios/STARK/Sources/BrainEndpoint.swift \
+            STARK_mobile_foundation/mobile/ios/Tests/BrainEndpointTests.swift \
+            -o /tmp/stark-endpoint-tests
+          /tmp/stark-endpoint-tests
+
       - name: Build iOS Simulator app
         run: |
           xcodebuild \
