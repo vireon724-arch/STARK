@@ -29,13 +29,14 @@ final class BrainConnection: ObservableObject {
     private var handshakeTask: Task<Void, Never>?
     private var sessionID: String?
     private var connectionAttemptID: UUID?
+    private var lifecycle = BrainConnectionLifecycle()
 
     func connect(to rawAddress: String) async {
         // Ignore repeated taps while an earlier attempt is validating or handshaking.
         guard !isConnecting, !isConnected else { return }
         disconnect()
+        guard let attemptID = lifecycle.beginAttempt() else { return }
         isConnecting = true
-        let attemptID = UUID()
         connectionAttemptID = attemptID
         status = "Checking endpoint…"
 
@@ -83,6 +84,7 @@ final class BrainConnection: ObservableObject {
 
                 guard let self, let task,
                       self.socket === task,
+                      self.lifecycle.isCurrent(attemptID),
                       !self.isConnected else { return }
 
                 self.disconnect(keepStatus: true)
@@ -134,6 +136,7 @@ final class BrainConnection: ObservableObject {
 
         socket?.cancel(with: .normalClosure, reason: nil)
         socket = nil
+        lifecycle.endAttempt()
         connectionAttemptID = nil
         sessionID = nil
         isConnected = false
@@ -234,6 +237,14 @@ final class BrainConnection: ObservableObject {
             else {
                 disconnect(keepStatus: true)
                 status = "Rejected invalid session.created: invalid or mismatched session and brain fields."
+                appendLine(.system, status)
+                return
+            }
+
+            guard let activeAttemptID = connectionAttemptID,
+                  lifecycle.establish(attemptID: activeAttemptID, sessionID: newSessionID) else {
+                disconnect(keepStatus: true)
+                status = "Rejected stale session.created event."
                 appendLine(.system, status)
                 return
             }
