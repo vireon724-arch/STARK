@@ -79,7 +79,7 @@ struct ContentView: View {
                 Label("One-time model download: about 1.28 GB", systemImage: "arrow.down.circle")
                 Label("After setup, local chat works without internet", systemImage: "wifi.slash")
                 Label("Chat history is stored in this app's private local storage", systemImage: "lock.shield")
-                Text("Keep STARK open during the first download. Actual speed, memory use, heat, and battery impact still need to be checked on your iPad.")
+                Text("For a stable first download, keep STARK open. If the transfer is interrupted, start it again and STARK will resume from the saved partial file when the server supports it. Actual speed, memory use, heat, and battery impact still need to be checked on your iPad.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
                 Spacer()
@@ -155,7 +155,7 @@ struct ContentView: View {
             Text("Model: Qwen3 1.7B · Q4_K_M · approx. 1.28 GB")
                 .font(.caption)
                 .foregroundStyle(.secondary)
-            Text("Internet is needed only for the first model download. After setup, chat runs locally on this iPad. Keep STARK open while downloading.")
+            Text("Internet is needed only for the first model download. After setup, chat runs locally on this iPad. Interrupted downloads can resume when the server supports byte ranges.")
                 .font(.caption2)
                 .foregroundStyle(.secondary)
         }
