@@ -188,7 +188,13 @@ final class BrainConnection: ObservableObject {
         isSuspendedForBackground = false
         guard automaticReconnectEnabled, let endpoint = reconnectEndpoint else { return }
         reconnectAttempts = 0
-        Task { await startConnection(to: endpoint) }
+        Task { [weak self] in
+            guard let self,
+                  self.automaticReconnectEnabled,
+                  !self.isSuspendedForBackground,
+                  self.reconnectEndpoint == endpoint else { return }
+            await self.startConnection(to: endpoint)
+        }
     }
 
     private func endConnection(keepStatus: Bool) {
@@ -258,7 +264,10 @@ final class BrainConnection: ObservableObject {
             } catch {
                 return
             }
-            guard let self, self.automaticReconnectEnabled else { return }
+            guard let self,
+                  self.automaticReconnectEnabled,
+                  !self.isSuspendedForBackground,
+                  self.reconnectEndpoint == endpoint else { return }
             self.reconnectTask = nil
             self.isReconnecting = false
             await self.startConnection(to: endpoint)
