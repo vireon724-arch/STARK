@@ -44,3 +44,14 @@ The owner proof primitive is not a complete pairing system. The new mobile HMAC/
 
 ## Safety invariant
 The mobile client advertises an empty capability list and rejects every computer.commands batch. Do not enable execution until a separately reviewed, OS-supported capability backend exists.
+
+
+## Mobile gateway integration investigation (2026-12-20)
+
+The pinned upstream handler and runtime contract were inspected directly. A mobile-authenticated reverse proxy cannot forward into the existing owner-only `/v1/session` route: the Hub checks the desktop owner proof before it calls `Session.create()`. A mobile proof must not be translated into that proof.
+
+The reviewed integration seam is a distinct host-side mobile route/handler. It must create a normal Freefall `Session` with `owner=False` and `owner_proof=None`, use only the server-generated restricted payload, and track mobile sessions in a separate `hub.mobile_sessions` collection. This separation is required because the existing `Hub.control()` selects from `hub.sessions`; mobile sessions must never appear in desktop owner-local control or MCP selection.
+
+Implementation is intentionally not wired yet: this repository has a `freefall-main.zip` archive, but no extracted/importable pinned Freefall package in the CI runtime. The next code step is to vendor/package upstream commit `67d375713405aab12cea4bc5eadab121d822af71` reproducibly, then implement the handler against the real `Hub` and `Session` classes with end-to-end tests. A placeholder adapter without those real runtime tests would falsely imply integration.
+
+Detailed seam, lifecycle requirements, and test gates: [mobile-gateway-integration.md](mobile-gateway-integration.md). Remote WSS/LAN remains disabled. No physical iPad test is needed for this host-side design milestone.
