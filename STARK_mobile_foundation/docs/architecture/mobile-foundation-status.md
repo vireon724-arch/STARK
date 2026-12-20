@@ -85,7 +85,7 @@ The adapter is not a live deployed service. The in-memory pairing authority is p
 - Wired `BrainConnection` to the separate `/v1/mobile-session` route and the three-message authentication exchange. The app reads only its mobile-device Keychain item; it never reads or sends the desktop owner token. A missing credential prevents proof and session creation.
 - Updated the iPad connection screen to use the mobile route. The device ID is a non-secret local identifier; the credential remains device-only and non-synchronizable in Keychain.
 - Added host-side pending request listing, explicit approval/rejection, and tests. The request list exposes only an opaque request ID and device display name.
-- CI run #85 is running on commit `7ffc7963e346f47fb21fbef66a6f06e53028a075`; it includes the iOS handshake integration tests and app build. A further unpaired-device regression test and documentation updates were committed after that run started, so a fresh CI run is still required before calling this checkpoint verified.
+- GitHub Actions run #86 completed successfully on commit `9e7b8272b7a27e18880b94f8c0233190dd6ebb2c`. It passed the full Python security/pairing/gateway suite, Swift endpoint validation, cross-language HMAC vector, owner-proof and Keychain tests, complete iOS mobile auth handshake integration (including unpaired-device fail-closed behavior), lifecycle tests, localhost WebSocket smoke test, and iOS Simulator build. [Run #86](https://github.com/vireon724-arch/STARK/actions/runs/50633647184).
 
 ### Still blocked / not production-ready
 
