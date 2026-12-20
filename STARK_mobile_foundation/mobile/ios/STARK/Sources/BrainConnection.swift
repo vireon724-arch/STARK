@@ -214,7 +214,8 @@ final class BrainConnection: ObservableObject {
         let multiplier = UInt64(1 << exponent)
         let delay = min(reconnectBaseNanoseconds * multiplier, 30_000_000_000)
         let seconds = max(1, Int((delay + 999_999_999) / 1_000_000_000))
-        status = "Connection interrupted. Reconnecting in \(seconds)s (\(reconnectAttempts)/\(maximumReconnectAttempts)…"
+        let cause = String(status.prefix(160))
+        status = "\(cause) Reconnecting in \(seconds)s (\(reconnectAttempts)/\(maximumReconnectAttempts)…"
         appendLine(.system, status)
 
         reconnectTask = Task { [weak self] in
