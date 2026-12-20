@@ -255,7 +255,12 @@ class PersistentMobilePairingAuthority:
                 raise
 
     def verify_challenge(self, device_id: str, session_id: str, nonce: str, proof: str) -> bool:
-        if not isinstance(nonce, str) or not _NONCE_RE.fullmatch(nonce):
+        if (
+            not isinstance(device_id, str) or not _DEVICE_RE.fullmatch(device_id)
+            or not isinstance(session_id, str) or not _SESSION_RE.fullmatch(session_id)
+            or not isinstance(nonce, str) or not _NONCE_RE.fullmatch(nonce)
+            or not isinstance(proof, str)
+        ):
             return False
         nonce_hash = hashlib.sha256(nonce.encode("ascii")).hexdigest()
         with self._lock:
@@ -267,23 +272,35 @@ class PersistentMobilePairingAuthority:
                        WHERE c.device_id=? AND c.session_id=? AND c.nonce_hash=? AND d.revoked=0""",
                     (device_id, session_id, nonce_hash),
                 ).fetchone()
+                # Consume the challenge in the same transaction as checking
+                # revocation and verifying the proof. This gives verification
+                # and revocation a single serialized order: a proof cannot be
+                # accepted after a concurrent revoke has committed.
                 self._db.execute(
                     "DELETE FROM mobile_challenges WHERE device_id=? AND session_id=? AND nonce_hash=?",
                     (device_id, session_id, nonce_hash),
                 )
+                if row is None or self._clock() >= row["expires_at"]:
+                    self._db.commit()
+                    return False
+                try:
+                    credential = self._decrypt(
+                        bytes(row["credential_ciphertext"]), self._aad(device_id)
+                    )
+                    valid = (
+                        isinstance(credential, bytes)
+                        and len(credential) == 32
+                        and verify_mobile_device_proof(
+                            credential, device_id, nonce, session_id, proof
+                        )
+                    )
+                except Exception:
+                    valid = False
                 self._db.commit()
+                return valid
             except Exception:
                 self._db.rollback()
                 return False
-        if row is None or self._clock() >= row["expires_at"]:
-            return False
-        try:
-            credential = self._decrypt(bytes(row["credential_ciphertext"]), self._aad(device_id))
-            return isinstance(credential, bytes) and verify_mobile_device_proof(
-                credential, device_id, nonce, session_id, proof
-            )
-        except Exception:
-            return False
 
     def is_device_active(self, device_id: str) -> bool:
         with self._lock:
