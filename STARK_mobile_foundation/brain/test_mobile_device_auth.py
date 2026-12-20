@@ -95,6 +95,13 @@ class MobileDeviceAuthTests(unittest.TestCase):
         self.assertNotIn("owner_nonce", result)
         self.assertNotIn("owner_proof", result)
         self.assertNotIn("owner_token", result)
+        self.assertEqual(
+            set(result),
+            {"mode", "modes", "drive_consent", "confirmations", "capture", "capabilities", "app_notes"},
+        )
+        self.assertNotIn("client", result)
+        self.assertNotIn("platform", result)
+        self.assertNotIn("displays", result)
         self.assertEqual(supplied["mode"], "drive")  # input is not mutated
 
     def test_rejects_non_dictionary_payload(self):
