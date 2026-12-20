@@ -223,12 +223,13 @@ class MobileGatewayTests(unittest.IsolatedAsyncioTestCase):
         release = asyncio.Event()
 
         class HeldWebSocket(FakeWebSocket):
-            async def recv(self):
-                if self.incoming:
-                    return self.incoming.pop(0)
-                entered.set()
-                await release.wait()
-                raise StopAsyncIteration
+            def __aiter__(self):
+                async def iterator():
+                    entered.set()
+                    await release.wait()
+                    if False:
+                        yield ""
+                return iterator()
 
             async def close(self, code=1000, reason=""):
                 # A real close handshake can wait for the handler to unwind.
@@ -249,7 +250,7 @@ class MobileGatewayTests(unittest.IsolatedAsyncioTestCase):
         )
         ws.gateway = self.gateway
         task = asyncio.create_task(self.gateway(ws))
-        await entered.wait()
+        await asyncio.wait_for(entered.wait(), timeout=2.0)
         await self.gateway.revoke_device(self.device_id)
         self.assertEqual(ws.close_info[0], 1008)
         release.set()
