@@ -184,6 +184,13 @@ class PlatformPairingKeyStore:
             self._write(_ACTIVE_ACCOUNT, key_id.encode("ascii"))
             return key_id
 
+    def activate(self, key_id: str) -> None:
+        """Select an existing key as active without creating or changing key material."""
+        if self.get_key(key_id) is None:
+            raise RuntimeError("cannot activate an unavailable pairing key")
+        with self._lock:
+            self._write(_ACTIVE_ACCOUNT, key_id.encode("ascii"))
+
     def retire(self, key_id: str) -> None:
         """Delete a retired key only when it is not the active encryption key."""
         with self._lock:
