@@ -418,7 +418,7 @@ actor LocalLlamaEngine {
 
 @MainActor
 final class LocalBrainService: ObservableObject {
-    @Published private(set) var lines: [ChatLine] = Self.restoreLines()
+    @Published private(set) var lines: [ChatLine] = LocalBrainService.restoreLines()
     @Published private(set) var isModelInstalled = LocalModelStore.isInstalled()
     @Published private(set) var isPreparing = false
     @Published private(set) var isReady = false
