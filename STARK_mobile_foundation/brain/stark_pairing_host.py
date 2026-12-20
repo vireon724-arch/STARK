@@ -1,0 +1,186 @@
+"""Opt-in host composition for STARK mobile pairing and administration.
+
+The stock Freefall serve() entry point does not mount STARK routes. This
+explicit wrapper composes the pinned Hub with the STARK mobile/admin routes.
+Loopback is the default. Remote binding requires an explicit opt-in, a TLS
+context, and a non-empty exact Origin allowlist.
+"""
+from __future__ import annotations
+
+import asyncio
+import ipaddress
+import json
+import os
+import ssl
+import sys
+import threading
+import time
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any, Callable
+
+from mobile_admin_gateway import MobileAdminGateway
+from mobile_gateway import MobileGateway, make_websocket_router
+from mobile_session_authorizer import MobileSessionAuthorizer
+from owner_pairing_admin import OwnerPairingAdmin
+from persistent_mobile_pairing import PersistentMobilePairingAuthority
+
+
+class OwnerAdminAuditLog:
+    """Append-only, private audit records containing no authentication secrets."""
+
+    def __init__(self, path: str):
+        self.path = Path(path)
+        self.path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        if os.name == "posix":
+            os.chmod(self.path.parent, 0o700)
+            if self.path.parent.stat().st_mode & 0o077:
+                raise PermissionError("pairing state directory must be private")
+        self._lock = threading.Lock()
+
+    def __call__(self, action: str, resource_id: str, outcome: str) -> None:
+        record = json.dumps({
+            "timestamp": time.time(),
+            "action": action,
+            "resource_id": resource_id,
+            "outcome": outcome,
+        }, separators=(",", ":")) + "\n"
+        with self._lock:
+            flags = os.O_WRONLY | os.O_APPEND | os.O_CREAT
+            if hasattr(os, "O_NOFOLLOW"):
+                flags |= os.O_NOFOLLOW
+            fd = os.open(self.path, flags, 0o600)
+            try:
+                if os.name == "posix":
+                    os.fchmod(fd, 0o600)
+                os.write(fd, record.encode("utf-8"))
+                os.fsync(fd)
+            finally:
+                os.close(fd)
+
+
+@dataclass
+class PairingComponents:
+    authority: PersistentMobilePairingAuthority
+    mobile_gateway: MobileGateway
+    admin: OwnerPairingAdmin
+    admin_gateway: MobileAdminGateway
+    router: Callable[[Any], Any]
+
+
+def build_pairing_components(
+    hub: Any,
+    authority: PersistentMobilePairingAuthority,
+    owner_token: str,
+    *,
+    audit: Callable[[str, str, str], None] | None = None,
+) -> PairingComponents:
+    """Wire persistent authority, mobile Gateway, owner admin, and router."""
+    if hub is None or authority is None:
+        raise ValueError("host Hub and persistent pairing authority are required")
+    if not isinstance(owner_token, str) or len(owner_token.encode("utf-8")) < 32:
+        raise ValueError("a valid host owner token is required")
+    authorizer = MobileSessionAuthorizer(authority)
+    mobile_gateway = MobileGateway(hub, authorizer)
+    admin = OwnerPairingAdmin(
+        authority,
+        owner_token,
+        audit=audit,
+        revoke_device=mobile_gateway.revoke_device,
+    )
+    admin_gateway = MobileAdminGateway(admin)
+    router = make_websocket_router(hub, mobile_gateway, admin_gateway)
+    return PairingComponents(
+        authority=authority,
+        mobile_gateway=mobile_gateway,
+        admin=admin,
+        admin_gateway=admin_gateway,
+        router=router,
+    )
+
+
+def make_server_ssl_context(certfile: str, keyfile: str) -> ssl.SSLContext:
+    """Create a TLS 1.2+ server context; normal client cert validation remains required."""
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    context.minimum_version = ssl.TLSVersion.TLSv1_2
+    context.options |= ssl.OP_NO_COMPRESSION
+    context.load_cert_chain(certfile=certfile, keyfile=keyfile)
+    return context
+
+
+def _is_loopback_host(host: str) -> bool:
+    normalized = host.strip("[]").lower()
+    if normalized == "localhost" or normalized.endswith(".localhost"):
+        return True
+    try:
+        return ipaddress.ip_address(normalized).is_loopback
+    except ValueError:
+        return False
+
+
+async def serve_with_pairing(
+    cfg: Any,
+    *,
+    database_path: str,
+    host: str = "127.0.0.1",
+    port: int = 8765,
+    ssl_context: ssl.SSLContext | None = None,
+    origins: list[str] | None = None,
+    allow_remote: bool = False,
+) -> None:
+    """Run pinned Freefall Hub plus STARK routes; remote access is opt-in.
+
+    A remote bind is rejected unless allow_remote=True, TLS is configured, and
+    the caller supplies exact allowed Origins. The mobile/admin handlers also
+    reject plaintext peers whose remote address is not loopback.
+    """
+    if not database_path or database_path == ":memory:":
+        raise ValueError("a persistent pairing database path is required")
+    loopback = _is_loopback_host(host)
+    if not loopback and not allow_remote:
+        raise ValueError("remote Gateway binding is disabled")
+    if not loopback and (ssl_context is None or not origins):
+        raise ValueError("remote Gateway requires TLS and an exact Origin allowlist")
+    if origins is not None and any(not isinstance(item, str) or not item.startswith(("https://", "http://")) for item in origins):
+        raise ValueError("invalid Origin allowlist")
+
+    from freefall.server import Hub, _start_windows_control, socket_path, take_owner_token, ws_logger
+    from websockets.asyncio.server import serve as listen
+
+    owner_token = take_owner_token()
+    if owner_token is None:
+        raise RuntimeError("Freefall owner authentication is required for STARK pairing administration")
+    hub = Hub(cfg, owner_token=owner_token)
+
+    db_path = Path(database_path).expanduser().resolve()
+    db_path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    if os.name == "posix":
+        os.chmod(db_path.parent, 0o700)
+        if db_path.parent.stat().st_mode & 0o077:
+            raise PermissionError("pairing database directory must be private")
+
+    authority = PersistentMobilePairingAuthority.from_platform_keystore(str(db_path))
+    audit = OwnerAdminAuditLog(str(db_path.parent / "owner-admin-audit.jsonl"))
+    components = build_pairing_components(hub, authority, owner_token, audit=audit)
+
+    control_path = socket_path(port)
+    allowed_origins = origins if not loopback else ([None] if origins is None else origins)
+    async with listen(
+        components.router,
+        host,
+        port,
+        ssl=ssl_context,
+        max_size=8 << 20,
+        origins=allowed_origins,
+        logger=ws_logger(),
+    ):
+        if sys.platform == "win32":
+            control = await _start_windows_control(hub, control_path)
+        else:
+            control = await asyncio.start_unix_server(hub.control, control_path)
+        async with control:
+            try:
+                await asyncio.Future()
+            finally:
+                await hub.cancel_control()
+                authority.close()
