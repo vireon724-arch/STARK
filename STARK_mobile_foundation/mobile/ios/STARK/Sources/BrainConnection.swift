@@ -330,7 +330,7 @@ final class BrainConnection: ObservableObject {
     private func sendEnvelope(
         type: String,
         data: [String: Any],
-        using task: URLSessionWebSocketTask
+        using task: any BrainSocket
     ) async throws {
         var envelope: [String: Any] = [
             "type": type,
