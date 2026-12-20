@@ -68,3 +68,11 @@ Detailed seam, lifecycle requirements, and test gates: [mobile-gateway-integrati
 ### Remaining production gates
 
 The adapter is not a live deployed service. The in-memory pairing authority is prototype-only; there is no persistent transactional device registry, pairing/provisioning UI, mobile iOS auth-handshake implementation, credential rotation, rate limiting, TLS/WSS deployment, strict host/origin allow-list, or production audit-log pipeline. The route dispatcher has not been wired into a deployed Freefall host process. Keep remote WSS/LAN and computer control disabled. Physical iPad testing is not needed until the client handshake and host route are integrated end-to-end.
+
+## Latest continuation checkpoint — 2026-12-20
+
+- Host-side `MobileGateway` adapter and its test suite are present under `STARK_mobile_foundation/brain/`; the pinned Freefall source is a submodule at `vendor/freefall`. CI run #70 passed on the gateway implementation commit.
+- Added iOS `BrainMobileDeviceProof` using the exact Python mobile role prefix and binding device ID, session ID, and nonce. Added a fixed Python/Swift HMAC-SHA256 interoperability vector and negative validation checks.
+- Runs #71 and #72 were triggered for the proof-source and test commits. Their final results are pending verification; do not report them as passed until GitHub Actions confirms success.
+- Remaining blockers are still production-grade: the iOS WebSocket auth handshake is not wired into `BrainConnection`; there is no host pairing/provisioning UI or persistent transactional device registry; the gateway router is not installed into a deployed host process; WSS/TLS termination, origin/host allow-list, rate limiting, connection limits, credential rotation, redacted audit logs, and end-to-end deployment tests remain unimplemented. Keep remote WSS/LAN disabled.
+- The iPad physical test remains deferred until a real host pairing flow and iOS client handshake exist. Desktop owner authentication and owner-local control must remain unchanged.
