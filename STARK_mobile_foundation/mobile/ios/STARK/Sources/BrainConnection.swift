@@ -17,6 +17,8 @@ final class BrainConnection: ObservableObject {
     private static let maximumIdentifierBytes = 256
     private let handshakeTimeoutNanoseconds: UInt64
     private let socketFactory: (URL) -> any BrainSocket
+    private let deviceID: String
+    private let credentialProvider: (String) throws -> Data?
 
     @Published private(set) var isConnected = false
     @Published private(set) var isConnecting = false
@@ -34,9 +36,15 @@ final class BrainConnection: ObservableObject {
 
     init(
         handshakeTimeoutNanoseconds: UInt64 = 12_000_000_000,
+        deviceID: String = BrainMobileIdentity.loadOrCreate(),
+        credentialProvider: ((String) throws -> Data?)? = nil,
         socketFactory: ((URL) -> any BrainSocket)? = nil
     ) {
         self.handshakeTimeoutNanoseconds = handshakeTimeoutNanoseconds
+        self.deviceID = deviceID
+        self.credentialProvider = credentialProvider ?? {
+            try BrainDeviceCredentialStore().load(account: $0)
+        }
         self.socketFactory = socketFactory ?? { URLSessionBrainSocket(url: $0) }
     }
 
@@ -52,12 +60,15 @@ final class BrainConnection: ObservableObject {
         do {
             let url = try BrainEndpoint.validate(rawAddress)
 
-            // Remote WSS is intentionally unavailable until authenticated pairing
-            // and a secure mobile gateway have been implemented.
-            guard url.scheme?.lowercased() == "ws",
+            // This client speaks only the separate mobile route. Remote WSS
+            // remains blocked until persistent pairing and deployment gates pass.
+            guard url.path == "/v1/mobile-session",
+                  url.scheme?.lowercased() == "ws",
                   BrainEndpoint.isLoopback(url.host) else {
                 throw BrainConnectionError.gatewayNotReady
             }
+            let sessionID = UUID().uuidString
+            self.sessionID = sessionID
 
             let task = socketFactory(url)
             socket = task
@@ -68,21 +79,15 @@ final class BrainConnection: ObservableObject {
             }
 
             try await sendEnvelope(
-                type: "session.create",
-                data: [
-                    "client": "STARK-iOS/0.2.0",
-                    "modes": ["dry-run"],
-                    "mode": "dry-run",
-                    "input_backend": "dry-run",
-                    "capabilities": []
-                ],
+                type: "auth.start",
+                data: ["device_id": deviceID, "session_id": sessionID],
                 using: task
             )
 
             // The receive loop may process a very fast session.created before send returns.
             // In that case, do not overwrite the connected state or start a stale timeout.
             guard connectionAttemptID == attemptID, socket === task, !isConnected else { return }
-            status = "Waiting for Brain handshake…"
+            status = "Waiting for host authentication challenge…"
             handshakeTask = Task { [weak self, weak task] in
                 do {
                     try await Task.sleep(nanoseconds: self?.handshakeTimeoutNanoseconds ?? 12_000_000_000)
@@ -181,6 +186,19 @@ final class BrainConnection: ObservableObject {
                     return
                 }
 
+                if let raw = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                   raw["type"] as? String == "auth.challenge",
+                   Set(raw.keys).isSubset(of: ["type", "data"]),
+                   let challengeData = raw["data"] as? [String: Any] {
+                    await handle(
+                        type: "auth.challenge",
+                        data: challengeData,
+                        envelopeSession: nil,
+                        using: task
+                    )
+                    continue
+                }
+
                 guard let envelope = BrainEnvelope.decode(data) else {
                     disconnect(keepStatus: true)
                     status = "Rejected malformed protocol envelope. Required fields: type and data; session must be a valid identifier when present."
@@ -212,6 +230,43 @@ final class BrainConnection: ObservableObject {
         using task: any BrainSocket
     ) async {
         guard socket === task else { return }
+
+        if type == "auth.challenge" {
+            guard !isConnected,
+                  let expectedSessionID = sessionID,
+                  data["session_id"] as? String == expectedSessionID,
+                  let nonce = data["nonce"] as? String,
+                  nonce.range(of: "^[A-Za-z0-9]{32,128}$", options: .regularExpression) != nil
+            else {
+                disconnect(keepStatus: true)
+                status = "Rejected invalid mobile authentication challenge."
+                appendLine(.system, status)
+                return
+            }
+            do {
+                guard let credential = try credentialProvider(deviceID) else {
+                    throw BrainConnectionError.pairingRequired
+                }
+                let proof = try BrainMobileAuth.makeProof(
+                    credential: credential,
+                    deviceID: deviceID,
+                    sessionID: expectedSessionID,
+                    nonce: nonce
+                )
+                try await sendEnvelope(
+                    type: "auth.proof",
+                    data: ["nonce": nonce, "proof": proof],
+                    using: task
+                )
+                try await sendEnvelope(type: "session.create", data: [:], using: task)
+                status = "Host approved proof; waiting for Brain session…"
+            } catch {
+                disconnect(keepStatus: true)
+                status = error.localizedDescription
+                appendLine(.system, status)
+            }
+            return
+        }
 
         // Ignore application events until the handshake is complete.
         // If an envelope session is supplied, it must match the active session.
@@ -373,17 +428,35 @@ final class BrainConnection: ObservableObject {
 
 enum BrainConnectionError: LocalizedError {
     case gatewayNotReady
+    case pairingRequired
     case encoding
     case outboundFrameTooLarge
 
     var errorDescription: String? {
         switch self {
         case .gatewayNotReady:
-            return "Secure mobile gateway is not implemented yet. Only a loopback development Brain is allowed. Do not expose the current Brain server to the internet."
+            return "Only the loopback /v1/mobile-session development gateway is enabled. Remote WSS/LAN is blocked."
+        case .pairingRequired:
+            return "This iPad is not paired with the host yet. Complete host-approved pairing before connecting."
         case .encoding:
             return "Could not encode the protocol message."
         case .outboundFrameTooLarge:
             return "The outgoing protocol frame exceeds the 16 KB limit."
         }
+    }
+}
+
+ 
+enum BrainMobileIdentity {
+    private static let key = "com.vireonlabs.stark.mobile-device-id"
+
+    static func loadOrCreate() -> String {
+        if let existing = UserDefaults.standard.string(forKey: key),
+           existing.range(of: "^[A-Za-z0-9_-]{1,128}$", options: .regularExpression) != nil {
+            return existing
+        }
+        let created = "ipad_" + UUID().uuidString.replacingOccurrences(of: "-", with: "")
+        UserDefaults.standard.set(created, forKey: key)
+        return created
     }
 }
