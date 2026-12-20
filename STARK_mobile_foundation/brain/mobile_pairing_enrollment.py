@@ -60,7 +60,11 @@ class MobilePairingEnrollmentGateway:
                     device_id, device_name = data["device_id"], data["device_name"]
                     if not isinstance(device_id, str) or not _DEVICE_ID.fullmatch(device_id):
                         raise ValueError("invalid device identifier")
-                    if not isinstance(device_name, str) or not _DEVICE_NAME.fullmatch(device_name.strip()):
+                    if (
+                        not isinstance(device_name, str)
+                        or not _DEVICE_NAME.fullmatch(device_name.strip())
+                        or len(device_name.strip().encode("utf-8")) > 64
+                    ):
                         raise ValueError("invalid device name")
                     self._authority.request_pairing(data["ticket"], device_name.strip(), device_id)
                     await self._send(websocket, "pairing.pending", {
