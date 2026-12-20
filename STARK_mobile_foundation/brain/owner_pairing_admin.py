@@ -58,7 +58,7 @@ class OwnerPairingAdmin:
             raise ValueError("invalid owner challenge")
         if not isinstance(action, str) or not re.fullmatch(r"[a-z][a-z0-9_.-]{1,63}", action):
             raise ValueError("invalid owner action")
-        if not isinstance(resource_id, str) or not re.fullmatch(r"[A-Za-z0-9_.:-]{1,192}", resource_id):
+        if not isinstance(resource_id, str) or not re.fullmatch(r"[A-Za-z0-9_.:-]{1,256}", resource_id):
             raise ValueError("invalid owner resource")
         return hmac.new(token, cls._message(nonce, action, resource_id), hashlib.sha256).hexdigest()
 
