@@ -64,11 +64,7 @@ class PlatformPairingKeyStore:
                     return None
                 raise RuntimeError("Windows Credential Manager read failed") from exc
             value = item.get("CredentialBlob")
-            if value is None:
-                return None
-            if not isinstance(value, str):
-                raise RuntimeError("Windows Credential Manager returned an invalid blob")
-            return value.encode("utf-16-le", errors="surrogatepass")
+            return bytes(value) if value is not None else None
 
         raise RuntimeError("no supported secure OS key store on this platform")
 
