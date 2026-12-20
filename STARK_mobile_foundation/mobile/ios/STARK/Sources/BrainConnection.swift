@@ -190,6 +190,7 @@ final class BrainConnection: ObservableObject {
         appendLine(.system, message)
         guard shouldReconnect else {
             automaticReconnectEnabled = false
+            isReconnecting = false
             reconnectEndpoint = nil
             reconnectAttempts = 0
             reconnectTask?.cancel()
