@@ -39,6 +39,7 @@ final class BrainConnection: ObservableObject {
     private var reconnectEndpoint: String?
     private var reconnectAttempts = 0
     private var automaticReconnectEnabled = false
+    private var isSuspendedForBackground = false
     private var lifecycle = BrainConnectionLifecycle()
 
     init(
@@ -63,6 +64,7 @@ final class BrainConnection: ObservableObject {
         // A user-initiated connect enables bounded automatic recovery.
         guard !isConnecting, !isConnected else { return }
         automaticReconnectEnabled = true
+        isSuspendedForBackground = false
         reconnectEndpoint = rawAddress
         reconnectAttempts = 0
         reconnectTask?.cancel()
@@ -162,12 +164,31 @@ final class BrainConnection: ObservableObject {
 
     func disconnect(keepStatus: Bool = false) {
         automaticReconnectEnabled = false
+        isSuspendedForBackground = false
         isReconnecting = false
         reconnectEndpoint = nil
         reconnectAttempts = 0
         reconnectTask?.cancel()
         reconnectTask = nil
         endConnection(keepStatus: keepStatus)
+    }
+
+    func suspendForBackground() {
+        guard automaticReconnectEnabled else { return }
+        isSuspendedForBackground = true
+        reconnectTask?.cancel()
+        reconnectTask = nil
+        isReconnecting = false
+        endConnection(keepStatus: true)
+        status = "Paused while STARK is in the background."
+    }
+
+    func resumeAfterForeground() {
+        guard isSuspendedForBackground else { return }
+        isSuspendedForBackground = false
+        guard automaticReconnectEnabled, let endpoint = reconnectEndpoint else { return }
+        reconnectAttempts = 0
+        Task { await startConnection(to: endpoint) }
     }
 
     private func endConnection(keepStatus: Bool) {
@@ -203,6 +224,7 @@ final class BrainConnection: ObservableObject {
 
     private func scheduleReconnect() {
         guard automaticReconnectEnabled,
+              !isSuspendedForBackground,
               let endpoint = reconnectEndpoint else { return }
         guard maximumReconnectAttempts > 0 else {
             automaticReconnectEnabled = false
