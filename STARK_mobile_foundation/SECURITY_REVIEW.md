@@ -10,13 +10,13 @@ Review basis: source-level review of the iPad Local Brain, Keychain credential s
 - Mobile credentials and host owner tokens use separate iOS Keychain services. Both are non-synchronizable and device-only.
 - Host pairing credentials are encrypted with versioned AES-256-GCM envelopes. macOS uses login Keychain; Windows uses per-user Credential Manager. Unsupported host platforms fail closed.
 - Key rotation re-encrypts active credentials in a SQLite transaction. Failed migration restores the previous active key; retirement is refused while active credentials still use a key.
-- Owner administration uses fresh, one-time, purpose-bound HMAC proofs. Each proof is bound to an exact action and resource ID; the owner token is never sent over the network.
+- Owner administration uses fresh, one-time, purpose-bound HMAC proofs. Each proof is bound to an exact action and resource ID; the owner token is never sent over the network. The owner UI can list active devices and revoke a selected device.
 - Pairing requests require explicit owner approval. Ticket redemption is one-time and bound to the expected device ID. The iPad verifies the credential length and device ID before storing it in Keychain.
 - Revocation marks the device inactive, clears stored credential ciphertext, invalidates challenges, and closes the active socket outside the Gateway lock.
 - The opt-in host wrapper defaults to loopback. Remote binding requires explicit opt-in, TLS, and an exact Origin allowlist. Remote plaintext is rejected.
-- The router has per-IP connection limits; mobile sessions are capped at eight. Handshake/message/idle/ping/close limits are bounded.
+- The router has per-IP connection limits; mobile sessions are capped at eight. A per-database process lock prevents concurrent host instances from racing pairing state or key rotation. Handshake/message/idle/ping/close limits are bounded.
 - The iPad Gateway is text-only and dry-run. Computer commands are rejected. Tool permissions remain default-deny and no tool executors are enabled.
-- Remote connection recovery uses bounded exponential backoff, fresh session IDs and challenges, and stops on policy close/revocation or manual disconnect.
+- Remote connection recovery uses bounded exponential backoff, fresh session IDs and challenges, pauses in the iOS background, resumes with fresh authentication in the foreground, and stops on policy close/revocation or manual disconnect.
 
 ## Findings and release blockers
 
