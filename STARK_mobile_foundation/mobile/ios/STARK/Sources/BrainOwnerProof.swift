@@ -126,7 +126,7 @@ enum BrainMobileDeviceProof {
         nonce: String,
         sessionID: String
     ) -> String? {
-        guard credential.count >= 32,
+        guard credential.count == 32,
               isIdentifier(deviceID),
               isIdentifier(sessionID),
               isNonce(nonce) else {
