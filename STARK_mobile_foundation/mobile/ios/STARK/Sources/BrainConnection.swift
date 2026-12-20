@@ -49,7 +49,7 @@ final class BrainConnection: ObservableObject {
         socketFactory: ((URL) -> any BrainSocket)? = nil
     ) {
         self.handshakeTimeoutNanoseconds = handshakeTimeoutNanoseconds
-        self.reconnectBaseNanoseconds = max(10_000_000, reconnectBaseNanoseconds)
+        self.reconnectBaseNanoseconds = min(max(10_000_000, reconnectBaseNanoseconds), 30_000_000_000)
         self.maximumReconnectAttempts = min(max(maximumReconnectAttempts, 0), 10)
         self.deviceID = deviceID
         self.credentialProvider = credentialProvider ?? {
