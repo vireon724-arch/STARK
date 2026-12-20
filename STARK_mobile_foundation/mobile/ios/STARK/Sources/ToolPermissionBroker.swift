@@ -48,6 +48,7 @@ struct STARKToolActionRequest: Identifiable {
 
 struct STARKOneTimeToolApproval {
     fileprivate let id: UUID
+    fileprivate let requestID: UUID
     let capability: STARKToolCapability
 }
 
@@ -55,6 +56,7 @@ struct STARKOneTimeToolApproval {
 /// There are no persistent grants and no capability is enabled by default.
 final class STARKToolPermissionBroker {
     private struct Grant {
+        let requestID: UUID
         let capability: STARKToolCapability
         let expiresAt: Date
     }
@@ -71,22 +73,31 @@ final class STARKToolPermissionBroker {
     func approve(_ request: STARKToolActionRequest, userConfirmed: Bool) -> STARKOneTimeToolApproval? {
         guard userConfirmed, request.capability.isEnabledInThisBuild else { return nil }
         let token = UUID()
+        let now = Date()
         lock.lock()
+        grants = grants.filter { $0.value.expiresAt > now }
         grants[token] = Grant(
+            requestID: request.id,
             capability: request.capability,
-            expiresAt: Date().addingTimeInterval(lifetime)
+            expiresAt: now.addingTimeInterval(lifetime)
         )
         lock.unlock()
-        return STARKOneTimeToolApproval(id: token, capability: request.capability)
+        return STARKOneTimeToolApproval(
+            id: token,
+            requestID: request.id,
+            capability: request.capability
+        )
     }
 
     /// Consumes the token even on a mismatched capability; approvals cannot be replayed.
-    func consume(_ approval: STARKOneTimeToolApproval, for capability: STARKToolCapability) -> Bool {
+    func consume(_ approval: STARKOneTimeToolApproval, for request: STARKToolActionRequest) -> Bool {
         lock.lock()
         defer { lock.unlock() }
         guard let grant = grants.removeValue(forKey: approval.id) else { return false }
-        return grant.capability == capability &&
-            approval.capability == capability &&
+        return grant.requestID == request.id &&
+            approval.requestID == request.id &&
+            grant.capability == request.capability &&
+            approval.capability == request.capability &&
             grant.expiresAt > Date()
     }
 
