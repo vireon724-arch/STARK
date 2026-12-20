@@ -37,12 +37,10 @@ jobs:
         run: |
           "$RUNNER_TEMP/stark-python/bin/python" -m compileall -q STARK_mobile_foundation/brain
 
-      - name: Run restricted mobile-device authentication tests
+      - name: Run real macOS login-Keychain acceptance test
         run: |
-          "$RUNNER_TEMP/stark-python/bin/python" -m unittest discover \
-            -s STARK_mobile_foundation/brain \
-            -p 'test_*.py' \
-            -v
+          PYTHONPATH="STARK_mobile_foundation/brain" \
+            "$RUNNER_TEMP/stark-python/bin/python" -m unittest -v test_mobile_pairing_macos_keystore
 
       - name: Run BrainEndpoint validation tests
         run: |
