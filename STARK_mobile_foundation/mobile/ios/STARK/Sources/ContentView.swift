@@ -5,6 +5,7 @@ struct ContentView: View {
     @State private var draft = ""
     @AppStorage("stark.hasSeenLocalOnboarding") private var hasSeenLocalOnboarding = false
     @State private var showOnboarding = false
+    @State private var showPermissions = false
 
     var body: some View {
         NavigationStack {
@@ -18,6 +19,15 @@ struct ContentView: View {
             .navigationTitle("STARK")
             .toolbar {
                 ToolbarItemGroup(placement: .topBarTrailing) {
+                    Button {
+                        showPermissions = true
+                    } label: {
+                        Image(systemName: "lock.shield")
+                    }
+                    .accessibilityLabel("Tool permissions")
+                    .sheet(isPresented: $showPermissions) {
+                        ToolPermissionsView()
+                    }
                     Button("Clear") { brain.clearConversation() }
                     if brain.isReady {
                         Button("Unload model") {
