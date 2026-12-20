@@ -64,7 +64,11 @@ class PlatformPairingKeyStore:
                     return None
                 raise RuntimeError("Windows Credential Manager read failed") from exc
             value = item.get("CredentialBlob")
-            return bytes(value) if value is not None else None
+            if value is None:
+                return None
+            if not isinstance(value, str):
+                raise RuntimeError("Windows Credential Manager returned an invalid blob")
+            return value.encode("utf-16-le", errors="surrogatepass")
 
         raise RuntimeError("no supported secure OS key store on this platform")
 
@@ -94,11 +98,14 @@ class PlatformPairingKeyStore:
             import win32cred
 
             try:
+                if len(value) % 2:
+                    raise ValueError("Windows Credential Manager requires an even-length UTF-16 blob")
+                blob_text = value.decode("utf-16-le", errors="surrogatepass")
                 win32cred.CredWrite(
                     {
                         "Type": win32cred.CRED_TYPE_GENERIC,
                         "TargetName": self._target(account),
-                        "CredentialBlob": value,
+                        "CredentialBlob": blob_text,
                         "Persist": win32cred.CRED_PERSIST_LOCAL_MACHINE,
                         "UserName": "STARK mobile pairing",
                     },
