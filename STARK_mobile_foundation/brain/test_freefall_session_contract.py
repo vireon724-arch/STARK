@@ -26,6 +26,22 @@ class FreefallSessionCreateContractTests(unittest.TestCase):
         display_items = self.schema["properties"]["displays"]["items"]
         self.assertEqual(display_items["$ref"], "#/$defs/Display")
 
+    def test_all_local_schema_references_resolve(self) -> None:
+        def visit(node: object) -> None:
+            if isinstance(node, dict):
+                ref = node.get("$ref")
+                if isinstance(ref, str):
+                    self.assertTrue(ref.startswith("#/$defs/"), ref)
+                    definition = ref.removeprefix("#/$defs/")
+                    self.assertIn(definition, self.schema["$defs"])
+                for value in node.values():
+                    visit(value)
+            elif isinstance(node, list):
+                for value in node:
+                    visit(value)
+
+        visit(self.schema)
+
     def test_mobile_payload_matches_pinned_session_create_contract(self) -> None:
         schema = self.schema
         properties = schema["properties"]
