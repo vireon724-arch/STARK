@@ -20,7 +20,7 @@ This document is the acceptance ledger for the agreed iPad-first final developme
 
 ## 3. Complete STARK Assistant
 
-- [x] Durable, local-first chat history with bounded storage, device-only Application Support storage with complete file protection while the iPad is locked, backup exclusion, and clear/delete control is implemented. File-protection and backup-exclusion setup now fails closed instead of silently ignoring errors; save/clear failures are surfaced in the UI. Context-window budgeting and regression verification remain open.
+- [x] Durable, local-first chat history with bounded storage, device-only Application Support storage with complete file protection while the iPad is locked, backup exclusion, and clear/delete control is implemented. File-protection and backup-exclusion setup now fails closed instead of silently ignoring errors; save/clear failures are surfaced in the UI. Context-window budgeting is implemented with an 8-message recent-history cap, a 4 KiB history budget, and an actual model-token limit; regression verification remains open.
 - [ ] Explicit local-versus-remote provider selection; remote use must be opt-in and disclose when data leaves the iPad.
 - [x] Default-deny tool permission broker, one-time single-use approval tokens, and a permissions overview screen are implemented. All tool capabilities remain disabled until reviewed executors are added; action audit history remains open.
 - [ ] No computer-control, screen, audio, or accessibility action execution in this release unless separately reviewed and explicitly approved.
