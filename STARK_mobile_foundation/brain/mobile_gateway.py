@@ -197,9 +197,22 @@ class MobileGateway:
 
     async def revoke_device(self, device_id: str) -> None:
         """Revoke future auth and terminate this device's currently active socket."""
-        authority = self._authorizer._authority
-        authority.revoke_device(device_id)
         async with self._lock:
+            self._authorizer.revoke_device(device_id)
             active = self._active.get(device_id)
-        if active is not None:
-            await active.websocket.close(1008, "mobile device revoked")
+            if active is not None:
+                await active.websocket.close(1008, "mobile device revoked")
+
+
+
+def make_websocket_router(hub: Any, gateway: MobileGateway | None = None) -> Callable[[Any], Any]:
+    """Preserve the upstream desktop route; mobile is denied unless explicitly wired."""
+    async def route(websocket: Any) -> None:
+        path = getattr(getattr(websocket, "request", None), "path", None)
+        if path == "/v1/session":
+            await hub.websocket(websocket)
+        elif path == _ROUTE and gateway is not None:
+            await gateway(websocket)
+        else:
+            await websocket.close(1008, "route unavailable")
+    return route
