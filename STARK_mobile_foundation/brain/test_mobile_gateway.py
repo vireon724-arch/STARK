@@ -132,13 +132,12 @@ class MobileGatewayTests(unittest.IsolatedAsyncioTestCase):
         entered = asyncio.Event()
         release = asyncio.Event()
         class HeldWebSocket(FakeWebSocket):
-            def __aiter__(self):
-                async def iterator():
-                    entered.set()
-                    await release.wait()
-                    if False:
-                        yield ""
-                return iterator()
+            async def recv(self):
+                if self.incoming:
+                    return self.incoming.pop(0)
+                entered.set()
+                await release.wait()
+                raise StopAsyncIteration
         ws = HeldWebSocket([
             msg("auth.start", {"device_id": self.device_id, "session_id": session_id}),
             msg("auth.proof", {"nonce": nonce, "proof": proof}),
