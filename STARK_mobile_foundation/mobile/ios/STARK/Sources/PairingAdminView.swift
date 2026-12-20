@@ -289,6 +289,9 @@ struct PairingAdminView: View {
                 )
                 pairingTicket = ""
                 newTicket = nil
+                if hasStoredOwnerToken {
+                    activeDevices = try await client.listDevices(endpoint: endpoint)
+                }
                 status = "Credential stored in this iPad's Keychain. The device is paired."
             } catch PairingEnrollmentError.credentialStorageFailed {
                 if hasStoredOwnerToken {
@@ -365,6 +368,7 @@ struct PairingAdminView: View {
         let deviceID = revokeDeviceID.trimmingCharacters(in: .whitespacesAndNewlines)
         await runOperation {
             try await client.revoke(endpoint: endpoint, deviceID: deviceID)
+            activeDevices.removeAll { $0.deviceID == deviceID }
             revokeDeviceID = ""
             status = "Revocation request completed for \(deviceID)."
         }
