@@ -63,7 +63,7 @@ enum BrainOwnerProof {
             return nil
         }
         let message = Data(
-            ("STARK owner pairing admin v1\\n" + nonce + "\\n" + action + "\\n" + resourceID).utf8
+            ("STARK owner pairing admin v1\n" + nonce + "\n" + action + "\n" + resourceID).utf8
         )
         let code = HMAC<SHA256>.authenticationCode(for: message, using: key)
         return code.map { String(format: "%02x", $0) }.joined()
