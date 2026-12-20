@@ -1,5 +1,13 @@
 import Foundation
 
+struct PairedDevice: Identifiable, Hashable {
+    let deviceID: String
+    let deviceName: String
+    let createdAt: Double
+
+    var id: String { deviceID }
+}
+
 struct PairingPendingRequest: Identifiable, Hashable {
     let requestID: String
     let deviceName: String
@@ -19,6 +27,31 @@ final class PairingAdminClient {
     ) {
         self.socketFactory = socketFactory ?? { URLSessionBrainSocket(url: $0) }
         self.tokenStore = tokenStore
+    }
+
+    func listDevices(endpoint: String) async throws -> [PairedDevice] {
+        let result = try await perform(
+            endpoint: endpoint,
+            action: "device.list",
+            resourceID: "active",
+            fields: [:]
+        )
+        guard let rows = result["devices"] as? [[String: Any]] else {
+            throw PairingAdminError.invalidResponse
+        }
+        return try rows.map { row in
+            guard let deviceID = row["device_id"] as? String,
+                  let deviceName = row["device_name"] as? String,
+                  let createdAt = row["created_at"] as? Double,
+                  deviceID.range(of: "^[A-Za-z0-9_-]{1,128}$", options: .regularExpression) != nil else {
+                throw PairingAdminError.invalidResponse
+            }
+            return PairedDevice(
+                deviceID: deviceID,
+                deviceName: String(deviceName.prefix(64)),
+                createdAt: createdAt
+            )
+        }
     }
 
     func createTicket(endpoint: String) async throws -> String {
