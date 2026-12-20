@@ -94,6 +94,25 @@ class PersistentMobilePairingAuthority:
                     ON mobile_challenges(expires_at);
             """)
 
+    @classmethod
+    def from_platform_keystore(cls, database_path: str, **kwargs):
+        """Create the production authority using AES-256-GCM and an OS keystore.
+
+        The platform adapter fails closed when no supported OS keystore is
+        available. Tests should continue injecting explicitly test-only
+        encrypt/decrypt callbacks rather than calling this factory.
+        """
+        from mobile_pairing_aead import AES256GCMEnvelope
+        from mobile_pairing_keystore import PlatformPairingKeyStore
+
+        provider = AES256GCMEnvelope(PlatformPairingKeyStore())
+        return cls(
+            database_path,
+            encrypt=provider.encrypt,
+            decrypt=provider.decrypt,
+            **kwargs,
+        )
+
     @staticmethod
     def _ticket_hash(ticket: str) -> str:
         if not isinstance(ticket, str) or not _TICKET_RE.fullmatch(ticket):
