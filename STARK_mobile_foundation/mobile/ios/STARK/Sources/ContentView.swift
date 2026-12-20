@@ -9,6 +9,7 @@ struct ContentView: View {
     @State private var showOnboarding = false
     @State private var showPermissions = false
     @State private var showPairingAdmin = false
+    @State private var showRemoteBrain = false
     @State private var showClearConfirmation = false
 
     var body: some View {
@@ -40,6 +41,15 @@ struct ContentView: View {
                     .accessibilityLabel("Pairing administration")
                     .sheet(isPresented: $showPairingAdmin) {
                         PairingAdminView()
+                    }
+                    Button {
+                        showRemoteBrain = true
+                    } label: {
+                        Image(systemName: "network")
+                    }
+                    .accessibilityLabel("Remote Brain")
+                    .sheet(isPresented: $showRemoteBrain) {
+                        RemoteBrainView()
                     }
                     Button("Clear") { showClearConfirmation = true }
                         .disabled(brain.isGenerating)
