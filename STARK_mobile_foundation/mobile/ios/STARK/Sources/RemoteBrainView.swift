@@ -20,20 +20,20 @@ struct RemoteBrainView: View {
 
                     HStack {
                         Button {
-                            if connection.isConnected || connection.isConnecting {
+                            if connection.isConnected || connection.isConnecting || connection.isReconnecting {
                                 connection.disconnect()
                             } else {
                                 Task { await connection.connect(to: endpoint) }
                             }
                         } label: {
                             Label(
-                                connection.isConnected ? "Disconnect" : (connection.isConnecting ? "Cancel" : "Connect"),
+                                connection.isConnected ? "Disconnect" : ((connection.isConnecting || connection.isReconnecting) ? "Cancel" : "Connect"),
                                 systemImage: connection.isConnected ? "xmark.circle" : "bolt.horizontal.circle"
                             )
                         }
                         .buttonStyle(.borderedProminent)
                         .disabled(endpoint.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                                  && !connection.isConnected && !connection.isConnecting)
+                                  && !connection.isConnected && !connection.isConnecting && !connection.isReconnecting)
 
                         Text(connection.status)
                             .font(.caption)
