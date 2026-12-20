@@ -57,7 +57,7 @@ struct BrainConnectionIntegrationTests {
         await waitUntil("session.create was not sent") { !fake.sentMessages.isEmpty }
         expect(decode(fake.sentMessages[0])["type"] as? String == "session.create", "Expected session.create.")
 
-        fake.push(#"{"type":"session.created","session":"integration-session","data":{"session":"integration-session","brain":"fake-brain"}}"#)
+        fake.push(#"{"type":"session.created","id":"integration-event-1","ts":1,"session":"integration-session","data":{"session":"integration-session","brain":"fake-brain"}}"#)
         await waitUntil("BrainConnection did not complete handshake") { connection.isConnected }
         expect(!connection.isConnecting, "Connecting flag should clear after handshake.")
         expect(connection.status == "Connected · Dry-run only", "Expected dry-run connected status.")
@@ -100,14 +100,14 @@ struct BrainConnectionIntegrationTests {
 
         let firstConnect = Task { await connection.connect(to: "ws://127.0.0.1:8765/v1/session") }
         await waitUntil("First transport did not start") { !first.sentMessages.isEmpty }
-        first.push(#"{"type":"session.created","session":"first-session","data":{"session":"first-session","brain":"fake-brain"}}"#)
+        first.push(#"{"type":"session.created","id":"first-event","ts":1,"session":"first-session","data":{"session":"first-session","brain":"fake-brain"}}"#)
         await waitUntil("First handshake did not complete") { connection.isConnected }
         connection.disconnect()
         await firstConnect.value
 
         let secondConnect = Task { await connection.connect(to: "ws://127.0.0.1:8765/v1/session") }
         await waitUntil("Reconnect did not create a second transport") { !second.sentMessages.isEmpty }
-        second.push(#"{"type":"session.created","session":"second-session","data":{"session":"second-session","brain":"fake-brain"}}"#)
+        second.push(#"{"type":"session.created","id":"second-event","ts":2,"session":"second-session","data":{"session":"second-session","brain":"fake-brain"}}"#)
         await waitUntil("Second handshake did not complete") { connection.isConnected && connection.status == "Connected · Dry-run only" }
         expect(first.wasCancelled, "First transport should be cancelled.")
         expect(!second.wasCancelled, "Second transport should remain active.")
