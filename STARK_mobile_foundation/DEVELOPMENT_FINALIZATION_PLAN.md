@@ -4,8 +4,8 @@ This document is the acceptance ledger for the agreed iPad-first final developme
 
 ## 1. On-device Local AI Brain
 
-- [x] Explicit model download and installation with SHA-256 integrity verification and low-storage protection are implemented. Downloads now stream to a protected partial file, resume with HTTP Range plus a matching ETag validator, expose accessible progress, and verify the complete SHA-256 before installation. The latest iOS CI workflow passed on commit `e1372148e1e9f32ca6a0edf0b7592d338df528e7`; physical download/recovery behavior still requires iPad verification.
-- [x] Model lifecycle controls: load, manual unload, reload without another download, unload on app background, and memory-pressure handling during preparation/generation are implemented with deferred safe unload. Failed llama.cpp initialization now releases the backend so retry does not double-initialize it. A restart now detects a trailing user message without an assistant reply and prompts the user to resend it; automatic generation continuation and device verification remain open.
+- [x] Explicit model download and installation with SHA-256 integrity verification and low-storage protection are implemented. Downloads now stream to a protected partial file, resume with HTTP Range plus a matching ETag validator, expose accessible progress, and verify the complete SHA-256 before installation. The latest iOS CI workflow passed on commit `f8bab2a61611b1c74cf41e3af1234c6f9ee93b5e` (run #229), including the local chat retry changes; physical download/recovery behavior still requires iPad verification.
+- [x] Model lifecycle controls: load, manual unload, reload without another download, unload on app background, and memory-pressure handling during preparation/generation are implemented with deferred safe unload. Failed llama.cpp initialization now releases the backend so retry does not double-initialize it. A restart now detects a trailing user message without an assistant reply and offers a manual “Retry last message” action; automatic generation continuation and device verification remain open.
 - [x] Offline inference path is implemented in the in-process llama.cpp engine; network access is used only by the explicit first-time model download. No cloud fallback is present.
 - [x] Conversation history is bounded and actual token count is checked against the model context window before inference.
 - [ ] Device-only verification on the target iPad: first download, airplane-mode response, response latency, peak memory, thermal behavior, battery impact, and repeated load/unload.
@@ -15,7 +15,7 @@ This document is the acceptance ledger for the agreed iPad-first final developme
 - [ ] Native pairing request and explicit approval/rejection UI.
 - [ ] Pairing authority integrated with the host deployment; no public listener until TLS, origin, rate-limit, and key-management requirements are met.
 - [x] Per-device credentials stored in iPad Keychain with device-only accessibility; both iOS Keychain and host HMAC proof validation now enforce exactly 32 bytes (256 bits), non-synchronizable, device-only storage. Pairing transport and redemption remain open.
-- [ ] Persistent credential issuance, revocation, and reconnect behavior. Persistent and prototype pairing requests now bind the requesting iPad's device ID, and host approval cannot substitute a different ID; ticket replay and challenge expiry regression coverage was added but is not yet CI-verified.
+- [ ] Persistent credential issuance, revocation, and reconnect behavior. Persistent and prototype pairing requests now bind the requesting iPad's device ID, and host approval cannot substitute a different ID; ticket replay and challenge expiry regression coverage was added; CI on `f8bab2a61611b1c74cf41e3af1234c6f9ee93b5e` passed.
 - [ ] End-to-end authentication, replay prevention, session creation/closure, and revoked-device denial.
 
 ## 3. Complete STARK Assistant
@@ -31,7 +31,7 @@ This document is the acceptance ledger for the agreed iPad-first final developme
 - [x] First-run local Brain onboarding and a tool-permissions overview are implemented. Chat deletion now requires destructive confirmation; oversized messages are blocked before submission; the Brain status exposes an accessibility label/value and preserves inference errors. Full iPad layout, accessibility audit, and complete loading/error states remain open.
 - [x] Code-level security review documented in SECURITY_REVIEW.md, including local data, Keychain, network boundaries, model provenance, prompt/tool boundaries, and explicit release blockers. Penetration testing and deployment review remain open.
 - [ ] Performance review for memory pressure, responsiveness, storage, and thermal behavior.
-- [ ] Final automated regression pass across Python gateway/authentication and Swift client code. Local chat persistence and default-deny permission tests have been added to CI but have not yet been verified on the current head.
+- [ ] Final automated regression pass across Python gateway/authentication and Swift client code. Local chat persistence and default-deny permission tests, gateway/authentication tests, transport tests, and unsigned iOS Debug/Release builds passed CI on current head `f8bab2a61611b1c74cf41e3af1234c6f9ee93b5e` (run #229).
 - [ ] Physical iPad acceptance pass; simulator/CI results are not substitutes for device measurements.
 
 ## Release gates and constraints
