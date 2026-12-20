@@ -45,8 +45,11 @@ struct BrainOwnerTokenStore {
         let status = SecItemCopyMatching(query as CFDictionary, &result)
         if status == errSecItemNotFound { return nil }
         guard status == errSecSuccess, let data = result as? Data,
-              let token = String(data: data, encoding: .utf8), Self.isValid(token) else {
+              let token = String(data: data, encoding: .utf8) else {
             throw BrainOwnerTokenError.keychainStatus(status)
+        }
+        guard Self.isValid(token) else {
+            throw BrainOwnerTokenError.invalidToken
         }
         return token
     }
