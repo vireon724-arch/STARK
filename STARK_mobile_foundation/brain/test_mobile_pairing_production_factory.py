@@ -34,7 +34,8 @@ class ProductionPairingFactoryTests(unittest.TestCase):
                 with self.assertRaises(PersistentPairingError):
                     authority.retire_encryption_key(old_id)
 
-                new_id = authority.rotate_encryption_key()
+                previous_id, new_id = authority.rotate_encryption_key()
+                self.assertEqual(previous_id, old_id)
                 self.assertNotEqual(new_id, old_id)
                 authority.retire_encryption_key(old_id)
                 self.assertIsNone(store.get_key(old_id))
