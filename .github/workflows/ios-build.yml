@@ -92,6 +92,17 @@ jobs:
             -o /tmp/stark-pairing-admin-client-tests
           /tmp/stark-pairing-admin-client-tests
 
+      - name: Run pairing enrollment client tests
+        run: |
+          swiftc -framework Security \
+            STARK_mobile_foundation/mobile/ios/STARK/Sources/BrainEndpoint.swift \
+            STARK_mobile_foundation/mobile/ios/STARK/Sources/BrainDeviceCredentialStore.swift \
+            STARK_mobile_foundation/mobile/ios/STARK/Sources/BrainSocket.swift \
+            STARK_mobile_foundation/mobile/ios/STARK/Sources/PairingEnrollmentClient.swift \
+            STARK_mobile_foundation/mobile/ios/Tests/PairingEnrollmentClientTests.swift \
+            -o /tmp/stark-pairing-enrollment-client-tests
+          /tmp/stark-pairing-enrollment-client-tests
+
       - name: Run BrainConnection transport integration tests
         run: |
           swiftc -framework CryptoKit -framework Security \
