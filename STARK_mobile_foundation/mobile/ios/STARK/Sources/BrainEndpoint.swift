@@ -37,6 +37,39 @@ enum BrainEndpoint {
     }
 }
 
+/// Small, side-effect-free decoder shared by the live receive loop and CI tests.
+struct BrainEnvelope {
+    let type: String
+    let data: [String: Any]
+    let session: String?
+
+    static func decode(_ bytes: Data) -> BrainEnvelope? {
+        guard
+            let object = try? JSONSerialization.jsonObject(with: bytes) as? [String: Any],
+            let type = object["type"] as? String,
+            let payload = object["data"] as? [String: Any]
+        else {
+            return nil
+        }
+
+        let session: String?
+        if let rawSession = object["session"] {
+            guard
+                let value = rawSession as? String,
+                !value.isEmpty,
+                value.lengthOfBytes(using: .utf8) <= 256
+            else {
+                return nil
+            }
+            session = value
+        } else {
+            session = nil
+        }
+
+        return BrainEnvelope(type: type, data: payload, session: session)
+    }
+}
+
 enum EndpointError: LocalizedError {
     case invalid
     case insecureRemote
