@@ -11,6 +11,11 @@ protocol BrainSocket: AnyObject {
     func send(_ text: String) async throws
     func receive() async throws -> BrainSocketMessage
     func cancel()
+    var closeCode: Int? { get }
+}
+
+extension BrainSocket {
+    var closeCode: Int? { nil }
 }
 
 @MainActor
@@ -38,6 +43,11 @@ final class URLSessionBrainSocket: BrainSocket {
 
     func cancel() {
         task.cancel(with: .normalClosure, reason: nil)
+    }
+
+    var closeCode: Int? {
+        let code = task.closeCode
+        return code == .invalid ? nil : code.rawValue
     }
 }
 
