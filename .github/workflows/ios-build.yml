@@ -5,11 +5,11 @@ on:
     paths:
       - "STARK_mobile_foundation/mobile/ios/**"
       - "STARK_mobile_foundation/brain/**"
-      - "STARK_mobile_foundation/brain/**"
       - ".github/workflows/ios-build.yml"
   pull_request:
     paths:
       - "STARK_mobile_foundation/mobile/ios/**"
+      - "STARK_mobile_foundation/brain/**"
       - ".github/workflows/ios-build.yml"
   workflow_dispatch:
 
