@@ -1,17 +1,16 @@
 name: STARK iOS build
 
 on:
-  push:
-    paths:
-      - "STARK_mobile_foundation/mobile/ios/**"
-      - "STARK_mobile_foundation/brain/**"
-      - ".github/workflows/ios-build.yml"
   pull_request:
     paths:
       - "STARK_mobile_foundation/mobile/ios/**"
       - "STARK_mobile_foundation/brain/**"
       - ".github/workflows/ios-build.yml"
   workflow_dispatch:
+
+concurrency:
+  group: stark-ios-pr-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 
 jobs:
   build:
