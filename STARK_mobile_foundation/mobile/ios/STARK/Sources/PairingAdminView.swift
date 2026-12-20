@@ -45,6 +45,13 @@ struct PairingAdminView: View {
                     }
                     .disabled(isBusy || ownerTokenInput.isEmpty)
 
+                    if hasStoredOwnerToken {
+                        Button("Remove saved owner token", role: .destructive) {
+                            removeOwnerToken()
+                        }
+                        .disabled(isBusy)
+                    }
+
                     Label(
                         hasStoredOwnerToken ? "Owner token saved on this iPad" : "No owner token saved",
                         systemImage: hasStoredOwnerToken ? "checkmark.shield.fill" : "lock"
@@ -155,7 +162,7 @@ struct PairingAdminView: View {
                     Button("Rotate pairing encryption key") {
                         Task { await rotateKey() }
                     }
-                    .disabled(isBusy || !canConnect)
+                    .disabled(isBusy || !canConnect || previousKeyID != nil)
 
                     if let activeKeyID {
                         Text("Active key: " + activeKeyID)
@@ -204,6 +211,18 @@ struct PairingAdminView: View {
             ownerTokenInput = ""
             hasStoredOwnerToken = true
             status = "Owner token saved securely on this iPad."
+        } catch {
+            status = error.localizedDescription
+        }
+    }
+
+    private func removeOwnerToken() {
+        do {
+            try BrainOwnerTokenStore().delete()
+            hasStoredOwnerToken = false
+            previousKeyID = nil
+            activeKeyID = nil
+            status = "Saved owner token removed from this iPad."
         } catch {
             status = error.localizedDescription
         }
