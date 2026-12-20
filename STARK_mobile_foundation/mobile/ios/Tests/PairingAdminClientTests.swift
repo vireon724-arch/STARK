@@ -69,6 +69,7 @@ final class FakePairingAdminSocket: BrainSocket {
 
 @main
 struct PairingAdminClientTests {
+    @MainActor
     static func main() async throws {
         let token = "test-owner-token-" + String(repeating: "0", count: 32)
         let store = BrainOwnerTokenStore(service: "com.vireonlabs.stark.owner-token.client-tests")
