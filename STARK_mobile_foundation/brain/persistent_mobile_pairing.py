@@ -1,0 +1,300 @@
+"""SQLite-backed mobile pairing authority with externally managed AEAD.
+
+The database never stores plaintext device credentials. The embedding host MUST
+supply authenticated-encryption callbacks backed by an OS keychain/KMS/HSM and
+a stable key. This module deliberately does not invent a file-based master key.
+"""
+from __future__ import annotations
+
+import hashlib
+import re
+import secrets
+import sqlite3
+import threading
+import time
+from typing import Callable
+
+from mobile_device_auth import verify_mobile_device_proof
+
+_TICKET_RE = re.compile(r"^[A-Za-z0-9_-]{40,64}$")
+_DEVICE_RE = re.compile(r"^[A-Za-z0-9_-]{1,128}$")
+_NAME_RE = re.compile(r"^[^\x00-\x1f\x7f]{1,64}$")
+_NONCE_RE = re.compile(r"^[A-Za-z0-9]{32,128}$")
+_SESSION_RE = re.compile(r"^[A-Za-z0-9_-]{1,128}$")
+
+
+class PersistentPairingError(ValueError):
+    """Invalid pairing transition or unavailable credential."""
+
+
+class PersistentMobilePairingAuthority:
+    """Transactional SQLite registry; encryption key remains outside SQLite.
+
+    encrypt(plaintext, associated_data) and decrypt(ciphertext, associated_data)
+    MUST be a reviewed AEAD implementation with unique nonces and key versioning.
+    The associated data binds each ciphertext to its device ID and schema version.
+    """
+
+    def __init__(
+        self,
+        database_path: str,
+        *,
+        encrypt: Callable[[bytes, bytes], bytes],
+        decrypt: Callable[[bytes, bytes], bytes],
+        ticket_ttl_seconds: float = 60.0,
+        challenge_ttl_seconds: float = 30.0,
+        clock: Callable[[], float] = time.time,
+        random_bytes: Callable[[int], bytes] = secrets.token_bytes,
+    ):
+        if not callable(encrypt) or not callable(decrypt):
+            raise ValueError("an external authenticated-encryption provider is required")
+        if not (1.0 <= ticket_ttl_seconds <= 300.0):
+            raise ValueError("pairing ticket TTL must be between 1 and 300 seconds")
+        if not (1.0 <= challenge_ttl_seconds <= 120.0):
+            raise ValueError("challenge TTL must be between 1 and 120 seconds")
+        self._encrypt, self._decrypt = encrypt, decrypt
+        self._ticket_ttl, self._challenge_ttl = ticket_ttl_seconds, challenge_ttl_seconds
+        self._clock, self._random_bytes = clock, random_bytes
+        self._lock = threading.RLock()
+        self._db = sqlite3.connect(database_path, timeout=10, check_same_thread=False)
+        self._db.row_factory = sqlite3.Row
+        with self._lock:
+            self._db.execute("PRAGMA foreign_keys=ON")
+            self._db.execute("PRAGMA journal_mode=WAL")
+            self._db.execute("PRAGMA synchronous=FULL")
+            self._db.execute("PRAGMA busy_timeout=10000")
+            self._db.executescript("""
+                CREATE TABLE IF NOT EXISTS pairing_tickets (
+                    ticket_hash TEXT PRIMARY KEY,
+                    expires_at REAL NOT NULL,
+                    state TEXT NOT NULL CHECK(state IN ('issued','pending','approved','rejected','consumed')),
+                    device_name TEXT,
+                    device_id TEXT
+                );
+                CREATE TABLE IF NOT EXISTS mobile_devices (
+                    device_id TEXT PRIMARY KEY,
+                    credential_ciphertext BLOB NOT NULL,
+                    revoked INTEGER NOT NULL DEFAULT 0 CHECK(revoked IN (0,1)),
+                    created_at REAL NOT NULL
+                );
+                CREATE TABLE IF NOT EXISTS mobile_challenges (
+                    device_id TEXT NOT NULL,
+                    session_id TEXT NOT NULL,
+                    nonce_hash TEXT NOT NULL,
+                    expires_at REAL NOT NULL,
+                    PRIMARY KEY(device_id, session_id, nonce_hash),
+                    FOREIGN KEY(device_id) REFERENCES mobile_devices(device_id)
+                );
+                CREATE INDEX IF NOT EXISTS pairing_pending_expiry
+                    ON pairing_tickets(state, expires_at);
+                CREATE INDEX IF NOT EXISTS mobile_challenge_expiry
+                    ON mobile_challenges(expires_at);
+            """)
+
+    @staticmethod
+    def _ticket_hash(ticket: str) -> str:
+        if not isinstance(ticket, str) or not _TICKET_RE.fullmatch(ticket):
+            raise PersistentPairingError("invalid pairing ticket")
+        return hashlib.sha256(ticket.encode("ascii")).hexdigest()
+
+    @staticmethod
+    def _aad(device_id: str) -> bytes:
+        return ("stark-mobile-device:v1:" + device_id).encode("ascii")
+
+    def close(self) -> None:
+        with self._lock:
+            self._db.close()
+
+    def create_pairing_ticket(self) -> str:
+        ticket = secrets.token_urlsafe(32)
+        digest = self._ticket_hash(ticket)
+        with self._lock:
+            self._db.execute(
+                "INSERT INTO pairing_tickets(ticket_hash,expires_at,state) VALUES(?,?,'issued')",
+                (digest, self._clock() + self._ticket_ttl),
+            )
+        return ticket
+
+    def request_pairing(self, ticket: str, device_name: str) -> None:
+        digest = self._ticket_hash(ticket)
+        if not isinstance(device_name, str) or not _NAME_RE.fullmatch(device_name.strip()):
+            raise PersistentPairingError("invalid device name")
+        with self._lock:
+            cur = self._db.execute(
+                """UPDATE pairing_tickets SET state='pending',device_name=?
+                   WHERE ticket_hash=? AND state='issued' AND expires_at>?""",
+                (device_name.strip(), digest, self._clock()),
+            )
+            if cur.rowcount != 1:
+                raise PersistentPairingError("ticket expired, unknown, or already used")
+
+    def list_pending_pairings(self) -> list[dict[str, str]]:
+        with self._lock:
+            rows = self._db.execute(
+                """SELECT ticket_hash AS request_id,device_name FROM pairing_tickets
+                   WHERE state='pending' AND expires_at>? ORDER BY expires_at""",
+                (self._clock(),),
+            ).fetchall()
+            return [{"request_id": row["request_id"],
+                     "device_name": row["device_name"] or "Unknown device"} for row in rows]
+
+    def approve_pairing_request(self, request_id: str, device_id: str) -> None:
+        if not isinstance(request_id, str) or not re.fullmatch(r"[0-9a-f]{64}", request_id):
+            raise PersistentPairingError("invalid pairing request")
+        if not isinstance(device_id, str) or not _DEVICE_RE.fullmatch(device_id):
+            raise PersistentPairingError("invalid device identifier")
+        credential = self._random_bytes(32)
+        if not isinstance(credential, bytes) or len(credential) != 32:
+            raise PersistentPairingError("secure credential generation failed")
+        ciphertext = self._encrypt(credential, self._aad(device_id))
+        if not isinstance(ciphertext, bytes) or len(ciphertext) < 16:
+            raise PersistentPairingError("credential encryption failed")
+        with self._lock:
+            try:
+                self._db.execute("BEGIN IMMEDIATE")
+                row = self._db.execute(
+                    """SELECT ticket_hash FROM pairing_tickets
+                       WHERE ticket_hash=? AND state='pending' AND expires_at>?""",
+                    (request_id, self._clock()),
+                ).fetchone()
+                if row is None:
+                    raise PersistentPairingError("pairing request is not pending or has expired")
+                self._db.execute(
+                    "INSERT INTO mobile_devices(device_id,credential_ciphertext,created_at) VALUES(?,?,?)",
+                    (device_id, ciphertext, self._clock()),
+                )
+                self._db.execute(
+                    "UPDATE pairing_tickets SET state='approved',device_id=? WHERE ticket_hash=?",
+                    (device_id, request_id),
+                )
+                self._db.commit()
+            except Exception:
+                self._db.rollback()
+                raise
+
+    def take_approved_credential(self, ticket: str) -> tuple[str, bytes]:
+        digest = self._ticket_hash(ticket)
+        with self._lock:
+            try:
+                self._db.execute("BEGIN IMMEDIATE")
+                row = self._db.execute(
+                    """SELECT device_id FROM pairing_tickets
+                       WHERE ticket_hash=? AND state='approved' AND expires_at>?""",
+                    (digest, self._clock()),
+                ).fetchone()
+                if row is None:
+                    raise PersistentPairingError("approved credential is unavailable")
+                device_id = row["device_id"]
+                device = self._db.execute(
+                    "SELECT credential_ciphertext FROM mobile_devices WHERE device_id=? AND revoked=0",
+                    (device_id,),
+                ).fetchone()
+                if device is None:
+                    raise PersistentPairingError("approved credential is unavailable")
+                credential = self._decrypt(bytes(device["credential_ciphertext"]), self._aad(device_id))
+                if not isinstance(credential, bytes) or len(credential) != 32:
+                    raise PersistentPairingError("credential decryption failed")
+                self._db.execute(
+                    "UPDATE pairing_tickets SET state='consumed' WHERE ticket_hash=?",
+                    (digest,),
+                )
+                self._db.commit()
+                return device_id, credential
+            except Exception:
+                self._db.rollback()
+                raise
+
+    def reject_pairing_request(self, request_id: str) -> None:
+        if not isinstance(request_id, str) or not re.fullmatch(r"[0-9a-f]{64}", request_id):
+            raise PersistentPairingError("invalid pairing request")
+        with self._lock:
+            cur = self._db.execute(
+                """UPDATE pairing_tickets SET state='rejected'
+                   WHERE ticket_hash=? AND state='pending' AND expires_at>?""",
+                (request_id, self._clock()),
+            )
+            if cur.rowcount != 1:
+                raise PersistentPairingError("pairing request is not pending or has expired")
+
+    def issue_challenge(self, device_id: str, session_id: str) -> str:
+        if not isinstance(device_id, str) or not _DEVICE_RE.fullmatch(device_id):
+            raise PersistentPairingError("invalid device identifier")
+        if not isinstance(session_id, str) or not _SESSION_RE.fullmatch(session_id):
+            raise PersistentPairingError("invalid session identifier")
+        nonce = self._random_bytes(32).hex()
+        if not _NONCE_RE.fullmatch(nonce):
+            raise PersistentPairingError("secure challenge generation failed")
+        with self._lock:
+            try:
+                self._db.execute("BEGIN IMMEDIATE")
+                row = self._db.execute(
+                    "SELECT 1 FROM mobile_devices WHERE device_id=? AND revoked=0",
+                    (device_id,),
+                ).fetchone()
+                if row is None:
+                    raise PersistentPairingError("device is unknown or revoked")
+                self._db.execute(
+                    """INSERT INTO mobile_challenges(device_id,session_id,nonce_hash,expires_at)
+                       VALUES(?,?,?,?)""",
+                    (device_id, session_id, hashlib.sha256(nonce.encode("ascii")).hexdigest(),
+                     self._clock() + self._challenge_ttl),
+                )
+                self._db.commit()
+                return nonce
+            except Exception:
+                self._db.rollback()
+                raise
+
+    def verify_challenge(self, device_id: str, session_id: str, nonce: str, proof: str) -> bool:
+        if not isinstance(nonce, str) or not _NONCE_RE.fullmatch(nonce):
+            return False
+        nonce_hash = hashlib.sha256(nonce.encode("ascii")).hexdigest()
+        with self._lock:
+            try:
+                self._db.execute("BEGIN IMMEDIATE")
+                row = self._db.execute(
+                    """SELECT c.expires_at,d.credential_ciphertext
+                       FROM mobile_challenges c JOIN mobile_devices d USING(device_id)
+                       WHERE c.device_id=? AND c.session_id=? AND c.nonce_hash=? AND d.revoked=0""",
+                    (device_id, session_id, nonce_hash),
+                ).fetchone()
+                self._db.execute(
+                    "DELETE FROM mobile_challenges WHERE device_id=? AND session_id=? AND nonce_hash=?",
+                    (device_id, session_id, nonce_hash),
+                )
+                self._db.commit()
+            except Exception:
+                self._db.rollback()
+                return False
+        if row is None or self._clock() >= row["expires_at"]:
+            return False
+        try:
+            credential = self._decrypt(bytes(row["credential_ciphertext"]), self._aad(device_id))
+            return isinstance(credential, bytes) and verify_mobile_device_proof(
+                credential, device_id, nonce, session_id, proof
+            )
+        except Exception:
+            return False
+
+    def is_device_active(self, device_id: str) -> bool:
+        with self._lock:
+            return self._db.execute(
+                "SELECT 1 FROM mobile_devices WHERE device_id=? AND revoked=0",
+                (device_id,),
+            ).fetchone() is not None
+
+    def revoke_device(self, device_id: str) -> None:
+        with self._lock:
+            try:
+                self._db.execute("BEGIN IMMEDIATE")
+                cur = self._db.execute(
+                    "UPDATE mobile_devices SET revoked=1 WHERE device_id=? AND revoked=0",
+                    (device_id,),
+                )
+                if cur.rowcount != 1:
+                    raise PersistentPairingError("unknown device")
+                self._db.execute("DELETE FROM mobile_challenges WHERE device_id=?", (device_id,))
+                self._db.commit()
+            except Exception:
+                self._db.rollback()
+                raise
