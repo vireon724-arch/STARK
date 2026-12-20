@@ -59,8 +59,17 @@ jobs:
         run: |
           "$RUNNER_TEMP/stark-python/bin/python" -m compileall -q STARK_mobile_foundation/brain
 
-      - name: Run macOS host login-Keychain acceptance test
+      - name: Run macOS host login-Keychain acceptance test in isolated CI keychain
         run: |
+          set -euo pipefail
+          KEYCHAIN_PATH="$RUNNER_TEMP/stark-ci.keychain-db"
+          KEYCHAIN_PASSWORD="$(openssl rand -hex 32)"
+          trap 'security delete-keychain "$KEYCHAIN_PATH" >/dev/null 2>&1 || true' EXIT
+          security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN_PATH"
+          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
+          security list-keychains -d user -s "$KEYCHAIN_PATH" /Library/Keychains/System.keychain
+          security default-keychain -d user -s "$KEYCHAIN_PATH"
           PYTHONPATH="STARK_mobile_foundation/brain" \
             "$RUNNER_TEMP/stark-python/bin/python" -m unittest -v test_mobile_pairing_macos_keystore
 
@@ -167,6 +176,18 @@ jobs:
           xcodebuild -resolvePackageDependencies \
             -project STARK_mobile_foundation/mobile/ios/STARK.xcodeproj \
             -scheme STARK
+
+      - name: Run iPadOS Keychain tests on an iOS Simulator
+        run: |
+          set -euo pipefail
+          SIMULATOR_ID="$(xcrun simctl list devices available -j | python3 -c 'import json,sys; d=json.load(sys.stdin); devices=[x for group in d["devices"].values() for x in group if x.get("isAvailable") and x.get("name","").startswith("iPhone")]; print(devices[0]["udid"] if devices else "")')"
+          test -n "$SIMULATOR_ID"
+          xcodebuild test \
+            -project STARK_mobile_foundation/mobile/ios/STARKKeychainTests.xcodeproj \
+            -scheme STARKKeychainTests \
+            -destination "platform=iOS Simulator,id=$SIMULATOR_ID" \
+            -derivedDataPath "$RUNNER_TEMP/STARKKeychainTestDerivedData" \
+            CODE_SIGNING_ALLOWED=NO
 
       - name: Build iPadOS-compatible iOS Simulator app
         run: |
