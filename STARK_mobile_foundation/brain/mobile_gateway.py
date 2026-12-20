@@ -138,8 +138,11 @@ class MobileGateway:
             # frames, screen/audio, state, computer results, capability
             # negotiation and arbitrary Freefall event types are rejected.
             while True:
-                async with asyncio.timeout(300):
-                    raw = await websocket.recv()
+                try:
+                    async with asyncio.timeout(300):
+                        raw = await websocket.recv()
+                except StopAsyncIteration:
+                    break
                 if not isinstance(raw, str) or len(raw.encode("utf-8")) > _MAX_EVENT_BYTES:
                     await websocket.close(1008, "text-only mobile session")
                     break
