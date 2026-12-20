@@ -153,19 +153,24 @@ final class BrainConnection: ObservableObject {
         } catch {
             guard socket === task else { return }
             let message = "Send failed: \(error.localizedDescription)"
-            disconnect(keepStatus: true)
-            status = message
-            appendLine(.system, message)
+            failConnection(message, shouldReconnect: task.closeCode != 1008)
         }
     }
 
     func disconnect(keepStatus: Bool = false) {
+        automaticReconnectEnabled = false
+        reconnectEndpoint = nil
+        reconnectAttempts = 0
+        reconnectTask?.cancel()
+        reconnectTask = nil
+        endConnection(keepStatus: keepStatus)
+    }
+
+    private func endConnection(keepStatus: Bool) {
         handshakeTask?.cancel()
         handshakeTask = nil
-
         receiveTask?.cancel()
         receiveTask = nil
-
         socket?.cancel()
         socket = nil
         lifecycle.endAttempt()
@@ -173,9 +178,54 @@ final class BrainConnection: ObservableObject {
         sessionID = nil
         isConnected = false
         isConnecting = false
+        if !keepStatus { status = "Not connected" }
+    }
 
-        if !keepStatus {
-            status = "Not connected"
+    private func failConnection(_ message: String, shouldReconnect: Bool) {
+        endConnection(keepStatus: true)
+        status = message
+        appendLine(.system, message)
+        guard shouldReconnect else {
+            automaticReconnectEnabled = false
+            reconnectEndpoint = nil
+            reconnectAttempts = 0
+            reconnectTask?.cancel()
+            reconnectTask = nil
+            return
+        }
+        scheduleReconnect()
+    }
+
+    private func scheduleReconnect() {
+        guard automaticReconnectEnabled,
+              let endpoint = reconnectEndpoint,
+              maximumReconnectAttempts > 0 else { return }
+        guard reconnectTask == nil else { return }
+        guard reconnectAttempts < maximumReconnectAttempts else {
+            automaticReconnectEnabled = false
+            reconnectEndpoint = nil
+            status = "Reconnect stopped after \(maximumReconnectAttempts) attempts. Tap Connect to retry."
+            appendLine(.system, status)
+            return
+        }
+
+        reconnectAttempts += 1
+        let exponent = min(reconnectAttempts - 1, 5)
+        let multiplier = UInt64(1 << exponent)
+        let delay = min(reconnectBaseNanoseconds * multiplier, 30_000_000_000)
+        let seconds = max(1, Int((delay + 999_999_999) / 1_000_000_000))
+        status = "Connection interrupted. Reconnecting in \(seconds)s (\(reconnectAttempts)/\(maximumReconnectAttempts)…"
+        appendLine(.system, status)
+
+        reconnectTask = Task { [weak self] in
+            do {
+                try await Task.sleep(nanoseconds: delay)
+            } catch {
+                return
+            }
+            guard let self, self.automaticReconnectEnabled else { return }
+            self.reconnectTask = nil
+            await self.startConnection(to: endpoint)
         }
     }
 
@@ -190,18 +240,20 @@ final class BrainConnection: ObservableObject {
                 case .text(let string):
                     data = Data(string.utf8)
                 case .binary:
-                    disconnect(keepStatus: true)
-                    status = "Unsupported binary frame. This mobile foundation currently accepts text JSON only."
-                    appendLine(.system, status)
+                    failConnection(
+                        "Unsupported binary frame. This mobile foundation currently accepts text JSON only.",
+                        shouldReconnect: false
+                    )
                     return
                 @unknown default:
                     continue
                 }
 
                 guard data.count <= Self.maximumInboundBytes else {
-                    disconnect(keepStatus: true)
-                    status = "Rejected incoming frame: it exceeds the 1 MB limit."
-                    appendLine(.system, status)
+                    failConnection(
+                        "Rejected incoming frame: it exceeds the 1 MB limit.",
+                        shouldReconnect: false
+                    )
                     return
                 }
 
@@ -219,9 +271,10 @@ final class BrainConnection: ObservableObject {
                 }
 
                 guard let envelope = BrainEnvelope.decode(data) else {
-                    disconnect(keepStatus: true)
-                    status = "Rejected malformed protocol envelope. Required fields: type and data; session must be a valid identifier when present."
-                    appendLine(.system, status)
+                    failConnection(
+                        "Rejected malformed protocol envelope. Required fields: type and data; session must be a valid identifier when present.",
+                        shouldReconnect: false
+                    )
                     return
                 }
 
@@ -234,9 +287,7 @@ final class BrainConnection: ObservableObject {
             } catch {
                 guard socket === task else { return }
                 let message = "Connection ended: \(error.localizedDescription)"
-                disconnect(keepStatus: true)
-                status = message
-                appendLine(.system, message)
+                failConnection(message, shouldReconnect: task.closeCode != 1008)
                 return
             }
         }
