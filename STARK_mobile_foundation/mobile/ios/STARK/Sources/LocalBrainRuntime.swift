@@ -312,6 +312,7 @@ final class LocalBrainService: ObservableObject {
     @Published private(set) var isReady = false
     @Published private(set) var isGenerating = false
     @Published private(set) var status = "Local model not installed"
+    @Published private(set) var historyStorageWarning: String?
 
     private let engine = LocalLlamaEngine()
     private var shouldUnloadAfterGeneration = false
@@ -427,8 +428,13 @@ final class LocalBrainService: ObservableObject {
     }
 
     func clearConversation() {
-        lines = [ChatLine(kind: .system, text: "Conversation cleared. STARK Local Brain remains on this iPad.")]
-        try? LocalChatHistoryStore.clear()
+        do {
+            try LocalChatHistoryStore.clear()
+            historyStorageWarning = nil
+            lines = [ChatLine(kind: .system, text: "Conversation cleared. STARK Local Brain remains on this iPad.")]
+        } catch {
+            historyStorageWarning = "STARK could not securely clear the saved chat history. Please retry before sharing this iPad."
+        }
     }
 
     private static func restoreLines() -> [ChatLine] {
@@ -453,6 +459,11 @@ final class LocalBrainService: ObservableObject {
             case .system: return nil
             }
         }
-        try? LocalChatHistoryStore.save(stored)
+        do {
+            try LocalChatHistoryStore.save(stored)
+            historyStorageWarning = nil
+        } catch {
+            historyStorageWarning = "Chat history could not be saved securely. This conversation may not persist."
+        }
     }
 }
