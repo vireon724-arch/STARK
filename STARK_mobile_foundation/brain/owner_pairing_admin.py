@@ -117,3 +117,15 @@ class OwnerPairingAdmin:
         if not self._authorize(nonce, action, resource_id, proof):
             raise PermissionError("owner authorization required")
         self._revoke_device(device_id)
+
+    def rotate_key(self, nonce: str, proof: str) -> tuple[str, str]:
+        action, resource_id = "key.rotate", "active"
+        if not self._authorize(nonce, action, resource_id, proof):
+            raise PermissionError("owner authorization required")
+        return self._authority.rotate_encryption_key()
+
+    def retire_key(self, nonce: str, proof: str, key_id: str) -> None:
+        action, resource_id = "key.retire", key_id
+        if not self._authorize(nonce, action, resource_id, proof):
+            raise PermissionError("owner authorization required")
+        self._authority.retire_encryption_key(key_id)
