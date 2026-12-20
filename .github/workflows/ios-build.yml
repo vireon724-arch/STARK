@@ -99,6 +99,15 @@ jobs:
           wait "$server_pid"
           cat /tmp/stark-ws-server.log
 
+      - name: Run local assistant storage and permission tests
+        run: |
+          swiftc \
+            STARK_mobile_foundation/mobile/ios/STARK/Sources/LocalChatHistoryStore.swift \
+            STARK_mobile_foundation/mobile/ios/STARK/Sources/ToolPermissionBroker.swift \
+            STARK_mobile_foundation/mobile/ios/Tests/LocalAssistantFoundationTests.swift \
+            -o /tmp/stark-local-assistant-tests
+          /tmp/stark-local-assistant-tests
+
       - name: Resolve iOS device packages
         run: |
           xcodebuild -resolvePackageDependencies \
