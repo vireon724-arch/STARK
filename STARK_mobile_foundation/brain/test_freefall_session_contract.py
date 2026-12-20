@@ -20,6 +20,12 @@ class FreefallSessionCreateContractTests(unittest.TestCase):
     def setUpClass(cls) -> None:
         cls.schema = json.loads(SCHEMA_PATH.read_text(encoding="utf-8"))
 
+    def test_pinned_schema_includes_its_display_references(self) -> None:
+        self.assertIn("Display", self.schema["$defs"])
+        self.assertIn("DisplayId", self.schema["$defs"])
+        display_items = self.schema["properties"]["displays"]["items"]
+        self.assertEqual(display_items["$ref"], "#/$defs/Display")
+
     def test_mobile_payload_matches_pinned_session_create_contract(self) -> None:
         schema = self.schema
         properties = schema["properties"]
