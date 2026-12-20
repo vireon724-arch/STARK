@@ -486,7 +486,7 @@ class PersistentMobilePairingAuthority:
                 """
                 SELECT d.device_id,d.created_at,
                     (SELECT p.device_name FROM pairing_tickets p
-                     WHERE p.device_id=d.device_id AND p.state='consumed'
+                     WHERE p.device_id=d.device_id AND p.state IN ('approved','consumed')
                      ORDER BY p.expires_at DESC LIMIT 1) AS device_name
                 FROM mobile_devices d
                 WHERE d.revoked=0
