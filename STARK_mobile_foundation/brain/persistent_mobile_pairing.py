@@ -56,7 +56,7 @@ class PersistentMobilePairingAuthority:
         self._ticket_ttl, self._challenge_ttl = ticket_ttl_seconds, challenge_ttl_seconds
         self._clock, self._random_bytes = clock, random_bytes
         self._lock = threading.RLock()
-        self._db = sqlite3.connect(database_path, timeout=10, check_same_thread=False)
+        self._db = sqlite3.connect(database_path, timeout=10, check_same_thread=False, isolation_level=None)
         self._db.row_factory = sqlite3.Row
         with self._lock:
             self._db.execute("PRAGMA foreign_keys=ON")
