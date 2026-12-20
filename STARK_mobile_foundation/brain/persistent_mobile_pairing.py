@@ -24,6 +24,7 @@ _NONCE_RE = re.compile(r"^[A-Za-z0-9]{32,128}$")
 _SESSION_RE = re.compile(r"^[A-Za-z0-9_-]{1,128}$")
 _ADMIN_ACTION_RE = re.compile(r"^[a-z][a-z0-9_.-]{1,63}$")
 _ADMIN_RESOURCE_RE = re.compile(r"^[A-Za-z0-9_.:-]{1,256}$")
+_APPROVED_REDEMPTION_TTL_SECONDS = 300.0
 
 
 class PersistentPairingError(ValueError):
@@ -268,8 +269,8 @@ class PersistentMobilePairingAuthority:
                     (device_id, ciphertext, self._clock()),
                 )
                 self._db.execute(
-                    "UPDATE pairing_tickets SET state='approved',device_id=? WHERE ticket_hash=?",
-                    (device_id, request_id),
+                    "UPDATE pairing_tickets SET state='approved',device_id=?,expires_at=? WHERE ticket_hash=?",
+                    (device_id, self._clock() + _APPROVED_REDEMPTION_TTL_SECONDS, request_id),
                 )
                 self._db.commit()
             except Exception:
