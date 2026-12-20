@@ -29,9 +29,9 @@
 - Follow-up schema-reference checks were committed in `a92350f2f1a2fec537006b63fa738df36e8a1559`. GitHub Actions run #56 completed successfully on 2026-12-20. The subsequent authorization hardening tests were committed in `15832bac5c8737e57b3bd312b7caad6c5a84ef54`; run #57 also completed successfully on 2026-12-20. Its full Python test suite (including privilege-escalation and revoked-device checks), Swift endpoint/owner-proof/Keychain/transport/lifecycle tests, localhost WebSocket smoke test, and iOS Simulator build all passed. [Run #57](https://github.com/vireon724-arch/STARK/actions/runs/50631827457).
 
 ## Not implemented yet
-- Per-device mobile identity and host-approved pairing.
-- Secure WSS gateway and device credential issuance/provisioning/rotation/revocation.
-- Wiring the mobile proof and policy helpers into a separate authenticated Brain gateway/session adapter (not yet integrated; desktop owner-only behavior must remain unchanged).
+- End-to-end pairing flow: network pairing request endpoint, host operator approval UI, secure one-time credential transfer/provisioning, and credential rotation.
+- Persistent encrypted device registry and production revocation/audit operations.
+- Wiring the mobile gateway route into a deployed Freefall host process with TLS/WSS, host/origin allow-list, rate limits, and connection limits.
 - LAN discovery and remote/local failover.
 - iOS audio capture/playback.
 - iOS screen capture.
@@ -42,7 +42,7 @@
 The pinned upstream Freefall server was inspected at commit `67d375713405aab12cea4bc5eadab121d822af71`. When `FREEFALL_OWNER_TOKEN` is configured, `Hub.owner_only` rejects any first `session.create` message that does not prove the desktop owner token, before `Session.create` runs. A mobile proof cannot simply be passed to the existing Hub, and must never be translated into an owner proof. The next host-side milestone is therefore a separate authenticated mobile gateway/adapter that creates a non-owner, mobile-restricted session while leaving the desktop Hub and local owner control channel unchanged. If this cannot be enforced end-to-end, mobile pairing must fail closed. The upstream `Session.create` accepts the pinned safe payload shape; `capture=app` without `target_app` captures nothing.
 
 ## Security boundary
-The owner proof primitive is not a complete pairing system. The new mobile HMAC/policy helpers are standalone and are not yet called by the Brain server. They do not implement pairing tickets, host approval, persistent device registry, challenge expiry/replay storage, revocation, or active-session teardown. STARK does not store or transmit an owner token, and remote WSS remains blocked. Do not expose the existing Brain WebSocket directly to the public internet. See docs/architecture/secure-mobile-pairing.md for the proposed trust flow and mandatory controls.
+The owner proof primitive is not a mobile pairing credential. The mobile HMAC and client challenge-response are now wired into the iOS connection path; the host gateway consumes the proof using the prototype in-memory pairing authority. Host pending-request review/approval/rejection methods exist, but there is no network pairing endpoint, operator UI, secure credential transfer, or persistent device registry. Challenge expiry, single-use proof checks, and revocation are covered in the in-memory prototype; production persistence and audit controls remain outstanding. STARK does not store or transmit a desktop owner token, and remote WSS remains blocked. Do not expose the existing Brain WebSocket directly to the public internet. See docs/architecture/secure-mobile-pairing.md for the proposed trust flow and mandatory controls.
 
 ## Safety invariant
 The mobile client advertises an empty capability list and rejects every computer.commands batch. Do not enable execution until a separately reviewed, OS-supported capability backend exists.
@@ -74,7 +74,7 @@ The adapter is not a live deployed service. The in-memory pairing authority is p
 ## Latest continuation checkpoint — 2026-12-20
 
 - Host-side `MobileGateway` adapter and its test suite are present under `STARK_mobile_foundation/brain/`; the pinned Freefall source is a submodule at `vendor/freefall`. CI run #70 passed on the gateway implementation commit.
-- Added iOS `BrainMobileDeviceProof` using the exact Python mobile role prefix and binding device ID, session ID, and nonce. Added a fixed Python/Swift HMAC-SHA256 interoperability vector and negative validation checks.
+- Added iOS `BrainMobileAuth.swift` using the exact Python mobile role prefix and binding device ID, session ID, and nonce. Added a fixed Python/Swift HMAC-SHA256 interoperability vector and negative validation checks.
 - GitHub Actions runs #71 and #72 both completed successfully. Run #72 includes the Swift/Python cross-language mobile proof vector and passed the full Python security suite, Swift endpoint/owner-proof/Keychain/transport/lifecycle tests, localhost WebSocket smoke test, and iOS Simulator build. [Run #71](https://github.com/vireon724-arch/STARK/actions/runs/50633169693) · [Run #72](https://github.com/vireon724-arch/STARK/actions/runs/50633174274).
 - Remaining blockers are still production-grade: the iOS WebSocket auth handshake is not wired into `BrainConnection`; there is no host pairing/provisioning UI or persistent transactional device registry; the gateway router is not installed into a deployed host process; WSS/TLS termination, origin/host allow-list, rate limiting, connection limits, credential rotation, redacted audit logs, and end-to-end deployment tests remain unimplemented. Keep remote WSS/LAN disabled.
 - The iPad physical test remains deferred until a real host pairing flow and iOS client handshake exist. Desktop owner authentication and owner-local control must remain unchanged.
