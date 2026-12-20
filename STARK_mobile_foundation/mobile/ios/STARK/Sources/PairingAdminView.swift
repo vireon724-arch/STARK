@@ -6,6 +6,7 @@ struct PairingAdminView: View {
     @State private var ownerTokenInput = ""
     @State private var hasStoredOwnerToken = false
     @State private var pending: [PairingPendingRequest] = []
+    @State private var activeDevices: [PairedDevice] = []
     @State private var newTicket: String?
     @State private var pairingTicket = ""
     @State private var revokeDeviceID = ""
@@ -146,6 +147,35 @@ struct PairingAdminView: View {
                     Text("Pending device requests")
                 } footer: {
                     Text("Approval is bound to the exact request and device ID. A mobile device cannot approve itself.")
+                }
+
+                Section("Paired devices") {
+                    Button {
+                        Task { await refreshDevices() }
+                    } label: {
+                        Label("Refresh paired devices", systemImage: "arrow.clockwise")
+                    }
+                    .disabled(isBusy || !canConnect)
+
+                    if activeDevices.isEmpty {
+                        Text("No active paired devices loaded.")
+                            .foregroundStyle(.secondary)
+                    } else {
+                        ForEach(activeDevices) { device in
+                            VStack(alignment: .leading, spacing: 6) {
+                                Text(device.deviceName)
+                                    .font(.headline)
+                                Text(device.deviceID)
+                                    .font(.caption.monospaced())
+                                    .foregroundStyle(.secondary)
+                                Button("Revoke this device", role: .destructive) {
+                                    Task { await revoke(deviceID: device.deviceID) }
+                                }
+                                .disabled(isBusy)
+                            }
+                            .padding(.vertical, 4)
+                        }
+                    }
                 }
 
                 Section("Revoke a paired device") {
@@ -313,6 +343,21 @@ struct PairingAdminView: View {
             try await client.retireKey(endpoint: endpoint, keyID: keyID)
             previousKeyID = nil
             status = "The unused previous pairing key was retired."
+        }
+    }
+
+    private func refreshDevices() async {
+        await runOperation {
+            activeDevices = try await client.listDevices(endpoint: endpoint)
+            status = "Loaded \\(activeDevices.count) active paired device(s)."
+        }
+    }
+
+    private func revoke(deviceID: String) async {
+        await runOperation {
+            try await client.revoke(endpoint: endpoint, deviceID: deviceID)
+            activeDevices.removeAll { $0.deviceID == deviceID }
+            status = "Revoked \\(deviceID); its active Gateway socket is closed."
         }
     }
 
