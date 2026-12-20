@@ -295,11 +295,20 @@ final class LocalBrainService: ObservableObject {
 
     private let engine = LocalLlamaEngine()
     private var shouldUnloadAfterGeneration = false
+    private var shouldUnloadAfterPreparation = false
 
     func prepareLocalBrain() async {
         guard !isPreparing, !isReady else { return }
         isPreparing = true
-        defer { isPreparing = false }
+        defer {
+            isPreparing = false
+            if shouldUnloadAfterPreparation {
+                shouldUnloadAfterPreparation = false
+                if isReady {
+                    Task { await self.unloadLocalBrain() }
+                }
+            }
+        }
         do {
             status = isModelInstalled ? "Verifying local model…" : "Downloading \(LocalModelCatalog.name)…"
             let url = try await LocalModelStore.installIfNeeded()
@@ -320,7 +329,8 @@ final class LocalBrainService: ObservableObject {
     /// memory while it is in use.
     func handleMemoryPressureOrBackgrounding() async {
         if isPreparing {
-            status = "iPadOS requested memory relief; model setup is still active."
+            shouldUnloadAfterPreparation = true
+            status = "iPadOS requested memory relief; STARK will unload the model after setup."
             return
         }
         if isGenerating {
