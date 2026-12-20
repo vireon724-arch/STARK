@@ -37,8 +37,9 @@ class OwnerAdminAuditLog:
         self.path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
         if os.name == "posix":
             os.chmod(self.path.parent, 0o700)
-            if self.path.parent.stat().st_mode & 0o077:
-                raise PermissionError("pairing state directory must be private")
+            directory_info = self.path.parent.stat()
+            if directory_info.st_uid != os.getuid() or directory_info.st_mode & 0o077:
+                raise PermissionError("pairing state directory must be private and owned by this user")
         self._lock = threading.Lock()
 
     def __call__(self, action: str, resource_id: str, outcome: str) -> None:
@@ -178,8 +179,11 @@ async def serve_with_pairing(
     db_path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     if os.name == "posix":
         os.chmod(db_path.parent, 0o700)
-        if db_path.parent.stat().st_mode & 0o077:
-            raise PermissionError("pairing database directory must be private")
+        directory_info = db_path.parent.stat()
+        if directory_info.st_uid != os.getuid() or directory_info.st_mode & 0o077:
+            raise PermissionError("pairing database directory must be private and owned by this user")
+        if db_path.exists() and db_path.is_symlink():
+            raise PermissionError("pairing database must not be a symlink")
 
     authority = PersistentMobilePairingAuthority.from_platform_keystore(str(db_path))
     audit = OwnerAdminAuditLog(str(db_path.parent / "owner-admin-audit.jsonl"))
