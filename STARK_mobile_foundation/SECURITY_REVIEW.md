@@ -1,33 +1,41 @@
 # STARK security review — implementation boundary
 
-Review basis: source review of the current iPad Local Brain, local history store, Keychain credential store, permission broker, persistent pairing authority, mobile gateway, and the pinned Freefall server contract. This is a code-level review, not a penetration test, cryptographic certification, or physical-device assessment.
+Review basis: source-level review of the iPad Local Brain, Keychain credential stores, persistent pairing authority, owner-admin protocol, enrollment protocol, mobile Gateway, and opt-in Freefall host wrapper. This is not a penetration test, cryptographic certification, or physical-device assessment.
 
 ## Controls present
 
-- Local chat inference runs through the in-process llama.cpp engine. The Local Brain has no cloud fallback; the only implemented network use is the explicit first-time model download.
-- The model is checked against a pinned SHA-256 digest before installation. The model directory is excluded from backup and uses complete iOS file protection; protection setup now fails closed.
-- Chat history is bounded, stored in app-private Application Support, excluded from backup, protected with complete file protection, and can be cleared with a destructive confirmation. Save/clear failures are surfaced in the UI.
-- Mobile credentials are separate from desktop owner credentials. iOS Keychain storage is non-synchronizable and device-only; both client storage and host proof validation require exactly 32 bytes.
-- Mobile HMAC proofs are role-separated and bound to device ID, nonce, and session ID. Challenges are short-lived and consumed once. Persistent pairing state uses SQLite transactions and stores ticket/challenge hashes rather than plaintext tickets/nonces.
-- Mobile sessions are separate from desktop owner sessions and are constrained to text-only, dry-run payloads. The gateway is not mounted by default.
-- Tool permissions are default-deny; no tool executors are enabled. Computer control, screen capture, audio capture, accessibility, and arbitrary action execution remain disabled.
+- Local chat inference runs through the in-process llama.cpp engine. The Local Brain has no cloud fallback; network use for the model is limited to the explicit first-time download.
+- The model is checked against a pinned SHA-256 digest before installation. Model files are excluded from backup and use complete iOS file protection; setup fails closed.
+- Chat history is bounded, app-private, excluded from backup, and protected with complete file protection. Clear/save failures are surfaced.
+- Mobile credentials and host owner tokens use separate iOS Keychain services. Both are non-synchronizable and device-only.
+- Host pairing credentials are encrypted with versioned AES-256-GCM envelopes. macOS uses login Keychain; Windows uses per-user Credential Manager. Unsupported host platforms fail closed.
+- Key rotation re-encrypts active credentials in a SQLite transaction. Failed migration restores the previous active key; retirement is refused while active credentials still use a key.
+- Owner administration uses fresh, one-time, purpose-bound HMAC proofs. Each proof is bound to an exact action and resource ID; the owner token is never sent over the network.
+- Pairing requests require explicit owner approval. Ticket redemption is one-time and bound to the expected device ID. The iPad verifies the credential length and device ID before storing it in Keychain.
+- Revocation marks the device inactive, clears stored credential ciphertext, invalidates challenges, and closes the active socket outside the Gateway lock.
+- The opt-in host wrapper defaults to loopback. Remote binding requires explicit opt-in, TLS, and an exact Origin allowlist. Remote plaintext is rejected.
+- The router has per-IP connection limits; mobile sessions are capped at eight. Handshake/message/idle/ping/close limits are bounded.
+- The iPad Gateway is text-only and dry-run. Computer commands are rejected. Tool permissions remain default-deny and no tool executors are enabled.
+- Remote connection recovery uses bounded exponential backoff, fresh session IDs and challenges, and stops on policy close/revocation or manual disconnect.
 
 ## Findings and release blockers
 
-1. **Pairing integration remains incomplete.** A production AES-256-GCM envelope provider and OS-backed key-store adapters now exist. macOS uses the login Keychain; Windows uses per-user Credential Manager. The persistent authority has a production factory that wires these together, while test-only callbacks remain isolated. Real OS-keystore acceptance and key lifecycle testing are still pending. The owner-authenticated administrative API, native iPad approval/rejection UI, credential redemption transport, and end-to-end Gateway integration are not yet implemented.
-2. **No remote Gateway exposure.** The mobile WebSocket route must remain disabled. Do not enable LAN/public access until authenticated WSS, certificate validation, host/origin allowlists, rate limits, connection limits, and deployment-specific threat review are complete.
-3. **Local history is not separately application-encrypted.** It relies on iOS Data Protection (complete), app sandboxing, and backup exclusion. This protects data while the device is locked but is not a substitute for app-level encryption against a compromised unlocked device or a process-level compromise.
-4. **Model provenance is integrity-pinned, not publisher-signed.** The SHA-256 digest detects altered downloads relative to the pinned value; it does not independently establish publisher identity. Keep the source URL and expected digest under review when changing model versions.
-5. **No physical iPad measurements.** Memory pressure, thermal behavior, battery use, download interruption/recovery, offline inference, and repeated load/unload still require the actual iPad A16.
-6. **No signed distribution artifact.** CI builds with signing disabled are unsigned build products, not an installable IPA. App Store distribution requires an eligible Apple Developer account, signing, and release review.
-7. **Final acceptance is not complete.** The new AEAD/key-store tests are being added to CI. The first run failed because the macOS runner enforces PEP 668 and the workflow attempted a system-wide pip install; the workflow has been changed to use an isolated virtual environment. The latest exact-head run must pass before these changes are considered verified. This does not replace real OS-keystore acceptance, native pairing deployment, physical iPad acceptance, a broader final regression review, or security/deployment review.
+1. **Host and OS-keystore acceptance remains pending.** The production AEAD and platform adapters are implemented, but real macOS Keychain and Windows Credential Manager behavior, access prompts, restart persistence, key rotation, rollback, and retirement have not yet been tested on actual host installations.
+2. **The STARK host wrapper is opt-in.** The stock Freefall `serve` command is unchanged. The new `stark_pairing_host_cli.py` entry point must be validated against the pinned Freefall runtime and intended host configuration before deployment.
+3. **Remote Gateway is not approved for deployment.** The wrapper defaults to loopback. Do not use `--allow-remote` until certificate/hostname validation, exact Origin allowlist, firewall/network boundary, certificate lifecycle, rate limits, audit retention, and deployment-specific threat review are confirmed.
+4. **Audit storage and operational recovery need deployment review.** The audit file is private and rotated, but retention, backup, disk-full behavior, host restore, and incident response must be reviewed for the actual installation.
+5. **Local history is not separately application-encrypted.** It relies on iOS Data Protection, app sandboxing, and backup exclusion. This is not a substitute for app-level encryption against a compromised unlocked device or process.
+6. **Model provenance is integrity-pinned, not publisher-signed.** SHA-256 detects altered downloads relative to the pinned value but does not independently establish publisher identity.
+7. **No physical iPad measurements or acceptance.** Memory pressure, thermal behavior, battery use, offline inference, Keychain behavior, pairing/revocation, background/foreground reconnect, and repeated load/unload still require the actual iPad A16.
+8. **No signed distribution artifact.** CI signing-disabled builds are not an installable IPA. App Store distribution requires eligible developer enrollment, signing, and release review.
+9. **Automated verification for the latest implementation is pending.** The initial AEAD CI attempt exposed PEP 668 restrictions; the workflow was moved to an isolated virtual environment. New pairing/admin/enrollment/key-rotation/reconnect tests and the iOS Debug/Release build must pass on the exact latest PR head before source-level acceptance.
 
-## Latest pairing concurrency review
+## Pairing concurrency and transaction review
 
-The persistent pairing authority now performs challenge consumption, credential decryption, and HMAC proof verification inside the same `BEGIN IMMEDIATE` transaction, while checking that the device is not revoked. This serializes proof verification against revocation and prevents a concurrent revoke from racing between challenge consumption and proof acceptance. Input validation rejects blank identifiers/nonces/proofs and credentials that are not exactly 32 bytes. Regression tests cover concurrent verification (exactly one succeeds) and session binding (a wrong-session attempt does not consume the valid session's challenge).
+The persistent authority consumes a mobile challenge, decrypts the credential, checks revocation, and verifies the HMAC proof inside one `BEGIN IMMEDIATE` transaction. Verification is serialized against revocation. Owner-admin challenges are also stored by hash and consumed transactionally; wrong action/resource attempts burn the nonce. Credential redemption checks the expected device ID before consuming the ticket.
 
-The latest PR-head commit `5354b3c2c5280d614ae95e04ae4b1f826753f144` passed both push workflow #50655223443 and pull-request workflow #50655226583. Both runs completed the restricted Python/Swift security and lifecycle tests, iOS package resolution, unsigned iOS Debug and Release builds, and build-product upload. This is CI verification only; it is not a penetration test, production crypto approval, pairing deployment, or physical iPad acceptance.
+Tests cover concurrent mobile proof verification, wrong-session binding, owner challenge replay and action/resource binding, enrollment redemption/replay, revocation, AEAD tampering, key rotation and rollback, and remote plaintext rejection. These tests still require the latest exact-head CI result.
 
 ## Required release decision
 
-Do not call STARK production-ready or enable remote Gateway/tool execution until every blocker above is closed and the complete automated and physical-device acceptance suites pass. The safe current release boundary is local-only chat with disabled tools and no paired remote Gateway.
+Do not call STARK production-ready or enable remote Gateway deployment until the latest CI passes, supported host OS keystore behavior is verified, the host wrapper is validated, the actual WSS deployment is reviewed, and physical iPad acceptance is complete. The safe default remains loopback-only Gateway access, text-only dry-run sessions, and disabled tool execution.
