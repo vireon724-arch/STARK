@@ -9,18 +9,18 @@ struct BrainDeviceCredentialStoreTests {
         let account = "test-device-" + UUID().uuidString
         defer { try? store.delete(account: account) }
 
-        expect(try store.load(account: account) == nil, "A new account should not have a credential.")
+        try expect(try store.load(account: account) == nil, "A new account should not have a credential.")
 
         let first = Data(repeating: 0x31, count: 32)
         try store.save(first, account: account)
-        expect(try store.load(account: account) == first, "The stored credential did not round-trip.")
+        try expect(try store.load(account: account) == first, "The stored credential did not round-trip.")
 
         let replacement = Data(repeating: 0x52, count: 48)
         try store.save(replacement, account: account)
-        expect(try store.load(account: account) == replacement, "Credential replacement failed.")
+        try expect(try store.load(account: account) == replacement, "Credential replacement failed.")
 
         try store.delete(account: account)
-        expect(try store.load(account: account) == nil, "Deleted credential was still present.")
+        try expect(try store.load(account: account) == nil, "Deleted credential was still present.")
         try store.delete(account: account) // deletion is idempotent
 
         do {
