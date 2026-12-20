@@ -65,7 +65,7 @@ enum LocalAssistantFoundationTests {
             "An empty conversation has no turn to recover."
         )
 
-        let whitespaceOnly = [LocalStoredChatLine(kind: .user, text: "  \\n\\t ")]
+        let whitespaceOnly = [LocalStoredChatLine(kind: .user, text: "  \n\t ")]
         precondition(
             LocalChatTurnRecovery.unansweredMessage(in: whitespaceOnly) == nil,
             "Whitespace-only interrupted turns must not be retried."
