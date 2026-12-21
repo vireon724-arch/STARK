@@ -6,6 +6,13 @@ on:
       - "STARK_mobile_foundation/mobile/ios/**"
       - "STARK_mobile_foundation/brain/**"
       - ".github/workflows/ios-build.yml"
+  push:
+    branches:
+      - stark/ipad-local-brain-v1
+    paths:
+      - "STARK_mobile_foundation/mobile/ios/**"
+      - "STARK_mobile_foundation/brain/**"
+      - ".github/workflows/ios-build.yml"
   workflow_dispatch:
 
 concurrency:
