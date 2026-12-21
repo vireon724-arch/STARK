@@ -154,3 +154,17 @@ PR #2 remains open and unmerged; `main` is untouched. Google account login is in
 - [ ] Release-quality accessibility/layout review, privacy/App Store metadata, signing/distribution, and final security review remain open.
 
 This checkpoint supersedes earlier CI checkpoints above. Automated CI is green on the exact current PR head, but STARK is not yet device-verified, installable through the current artifact, or release-ready. No merge, public/LAN Gateway enablement, or modification of main is authorized by this checkpoint.
+
+
+## Final exact-head checkpoint — 21 Dec 2026 (PR head c1cfdd764b2720aedc7b2635afbb122e35b500ca)
+
+- [x] iOS PR workflow #50810109576 passed on the exact PR head. Both jobs completed successfully: macOS host compilation, POSIX private-path tests, isolated login-Keychain acceptance, Swift/Python compatibility and pairing tests, iPadOS Keychain simulator tests, unsigned iOS device Debug and Release builds, privacy-manifest bundle validation, and artifact upload.
+- [x] Windows PR workflow #50810109562 passed on the exact same PR head, including host compilation, Windows Credential Manager acceptance, and the full host/pairing suite.
+- [x] Latest source fix c1cfdd7 corrected the SwiftUI confirmation state reference. The exact-head iOS and Windows workflows are green.
+- [ ] The Xcode project currently has no AppIcon asset catalog or AppIcon build setting. A real icon asset set still needs to be created and verified in the built app.
+- [ ] The privacy manifest is syntactically bundled and CI-validated, but its declared required-reason API categories/reasons still need a source + dependency API inventory audit. Do not treat plist validation as proof that declarations are complete or correct.
+- [ ] Physical iPad A16 acceptance is still open: signed installation, first model download/resume and hash verification, airplane-mode inference, latency, peak memory, thermal/battery behavior, repeated load/unload, pairing/enrollment/approval/revocation, and background/foreground reconnect.
+- [ ] Actual host deployment/configuration and target-machine OS keystore/filesystem acceptance remain open. Remote WSS deployment requires a separate certificate/hostname, Origin, firewall, key-provisioning, audit-retention, and threat review.
+- [ ] A signed installable IPA, Apple signing/provisioning, distribution, App Store metadata, and release review are not provided by the current unsigned CI pipeline.
+
+PR #2 remains open and unmerged, based on stark/reliability-v0.2-test. No merge or main-branch change was performed. These automated CI results do not constitute physical-device acceptance or production/release approval.
