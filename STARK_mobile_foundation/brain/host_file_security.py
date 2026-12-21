@@ -62,7 +62,7 @@ def secure_private_path(path: str | os.PathLike[str], *, directory: bool = False
         dacl.AddAccessAllowedAceEx(
             win32security.ACL_REVISION,
             inheritance,
-            win32con.FILE_ALL_ACCESS,
+            win32con.GENERIC_ALL,
             sid,
         )
 
