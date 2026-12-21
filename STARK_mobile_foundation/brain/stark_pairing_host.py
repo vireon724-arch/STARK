@@ -230,6 +230,10 @@ async def serve_with_pairing(
     """
     if not database_path or database_path == ":memory:":
         raise ValueError("a persistent pairing database path is required")
+    if not isinstance(host, str) or not host or host != host.strip():
+        raise ValueError("a valid non-empty listener host is required")
+    if not isinstance(port, int) or isinstance(port, bool) or not 1 <= port <= 65535:
+        raise ValueError("listener port must be an integer between 1 and 65535")
     loopback = _is_loopback_host(host)
     if not loopback and not allow_remote:
         raise ValueError("remote Gateway binding is disabled")
