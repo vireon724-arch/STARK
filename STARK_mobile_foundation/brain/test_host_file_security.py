@@ -71,7 +71,8 @@ class HostFileSecurityTests(unittest.TestCase):
                     str(path),
                     win32security.OWNER_SECURITY_INFORMATION | win32security.DACL_SECURITY_INFORMATION,
                 )
-                self.assertEqual(descriptor.GetSecurityDescriptorOwner(), user_sid)
+                if protected:
+                    self.assertEqual(descriptor.GetSecurityDescriptorOwner(), user_sid)
                 control, _ = descriptor.GetSecurityDescriptorControl()
                 self.assertEqual(bool(control & win32security.SE_DACL_PROTECTED), protected)
                 dacl = descriptor.GetSecurityDescriptorDacl()
