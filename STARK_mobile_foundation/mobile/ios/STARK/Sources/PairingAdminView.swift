@@ -214,7 +214,7 @@ struct PairingAdminView: View {
                         .autocorrectionDisabled()
                     Button("Revoke device", role: .destructive) {
                         pendingRevocationDeviceID = revokeDeviceID.trimmingCharacters(in: .whitespacesAndNewlines)
-                        showRevokeConfirmation = true
+                        activeConfirmation = .revokeDevice
                     }
                     .disabled(isBusy || !canConnect || revokeDeviceID.isEmpty)
                 }
