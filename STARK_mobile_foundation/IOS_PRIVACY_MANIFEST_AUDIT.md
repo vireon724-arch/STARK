@@ -1,35 +1,40 @@
 # STARK iOS privacy-manifest audit checkpoint
 
 Date: 21 Dec 2026  
-Audited source head: `5dabaaa035592b404adcbf16b2eb2b7601855fa0`  
-Build evidence: iOS Push workflow run [50814257709](https://github.com/vireon724-arch/STARK/actions/runs/50814257709), successful on the audited source head. The uploaded `stark-unsigned-ios-builds` artifact was inspected.
+Audited source head before lockfile commit: `abcc6e18e5a1c9b5509a6fc70a0088bd258d51e0`  
+Successful exact-head iOS CI: [run #50816159216](https://github.com/vireon724-arch/STARK/actions/runs/50816159216).
 
 ## App-owned privacy manifest
 
-The built Debug and Release `STARK.app` bundles both contain `PrivacyInfo.xcprivacy`. The source manifest declares:
+The successful Debug and Release `STARK.app` bundles both contain `PrivacyInfo.xcprivacy`. The manifest declares:
 
 - `NSPrivacyAccessedAPICategoryFileTimestamp` with reason `C617.1`.
 - `NSPrivacyAccessedAPICategoryUserDefaults` with reason `CA92.1`.
 
-These correspond to the app-source inventory already recorded for file metadata/attributes and app-private `UserDefaults` use. The existing CI step validates the plist and checks both declarations in both configurations.
+The app-source inventory maps these to app-private file metadata/attributes and `UserDefaults` use. CI validates the manifest in both configurations.
 
-## Bundled llama framework
+## Exact resolved llama.swift dependency
 
-Both built app configurations contain `Frameworks/llama.framework` (bundle identifier `org.ggml.llama`, executable `llama`). Neither built framework bundle contains its own `PrivacyInfo.xcprivacy`; the app-level manifest is not a substitute for a framework's own declaration if that framework uses Apple's required-reason APIs.
+The successful CI job log records `llama.swift` version `3.2.0`. Its upstream tag resolves to commit `9861a4eff0d3f492f878139312c1fbc2fc68678b`. A SwiftPM `Package.resolved` lockfile has now been committed at:
 
-The upstream `mattt/llama.swift` repository at tag `3.0.0` has no `PrivacyInfo.xcprivacy` in its tracked source tree. Its package manifest identifies the binary target as the `llama-cpp` XCFramework from llama.cpp release `b12359`. This is useful inventory evidence, but it is not proof that the binary contains no required-reason API usage.
+`STARK_mobile_foundation/mobile/ios/STARK.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved`
 
-## Remaining evidence gap
+The upstream `llama.swift` 3.2.0 package manifest declares the `llama-cpp` binary target as the llama.cpp `b13368` XCFramework, with checksum:
 
-The project declares a Swift package minimum version of 3.0.0 with an up-to-next-major requirement, but does not commit a `Package.resolved` lockfile. The exact resolved package revision for the inspected CI build is therefore not preserved in the repository. The XCFramework binary's complete contents and API-use profile have not been independently source-audited or attested by its publisher.
+`00ecc2c07b9f3c8fbbc428015e11757b431eec126ef8761b5f67dc18fa40fef6`
 
-Before treating the dependency privacy audit as fully closed:
-1. Preserve the exact resolved Swift package revision in a committed `Package.resolved` file.
-2. Inspect the exact resolved `llama.swift` package and the embedded `llama.framework` binary for required-reason API use.
-3. Obtain or add a valid framework-level privacy manifest if the framework uses any required-reason API, then rerun both Debug and Release archive/build validation.
+The pinned llama.cpp `b13368` source tree has no tracked `PrivacyInfo.xcprivacy`. The built app's embedded `llama.framework` also has no framework-level privacy manifest in either Debug or Release. The binary is present as `org.ggml.llama` / `llama` and targets iOS 16.4.
 
-No app-level privacy declaration has been added speculatively for the third-party binary. No claim is made here that the third-party privacy review is complete.
+A basic strings scan of the embedded binary did not find the app's specific `UserDefaults` / Foundation file timestamp identifiers. This scan is only supporting evidence; it is not a complete binary API-use analysis and cannot prove absence of every required-reason API.
+
+## Audit conclusion
+
+- App-owned manifest: **verified in both build configurations**.
+- Dependency identity/version/revision: **captured and locked**.
+- Upstream source-tree manifest inventory: **no manifest found**.
+- Embedded framework manifest: **no manifest found**.
+- Third-party binary required-reason API assessment: **not conclusively closed**. The upstream binary-only XCFramework limits source-level inspection; a strings scan is not sufficient to certify the binary's complete API usage. Do not invent an app-level declaration on behalf of the third-party framework. If Apple or the SDK publisher confirms that this framework uses required-reason APIs, obtain a corrected framework distribution with its own valid manifest before release.
 
 ## Release boundary
 
-The CI artifact is unsigned. This audit does not establish signing, installability, physical iPad acceptance, host deployment acceptance, or App Store readiness.
+The CI build is unsigned. This audit does not establish signing, installability, physical iPad acceptance, host deployment acceptance, or App Store readiness.
