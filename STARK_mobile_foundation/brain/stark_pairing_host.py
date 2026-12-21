@@ -237,8 +237,40 @@ async def serve_with_pairing(
         raise ValueError("remote Gateway requires TLS and an exact Origin allowlist")
     if not loopback and _STARK_ORIGIN not in origins:
         raise ValueError("remote Origin allowlist must include the STARK app origin")
-    if origins is not None and any(not isinstance(item, str) or not item.startswith(("https://", "http://")) for item in origins):
-        raise ValueError("invalid Origin allowlist")
+    if origins is not None:
+        from urllib.parse import urlsplit
+
+        if not isinstance(origins, list) or not origins:
+            raise ValueError("Origin allowlist must be a non-empty list")
+        for origin in origins:
+            if (
+                not isinstance(origin, str)
+                or not origin
+                or len(origin) > 512
+                or any(character.isspace() for character in origin)
+                or origin == "*"
+            ):
+                raise ValueError("invalid exact Origin allowlist entry")
+            try:
+                parsed_origin = urlsplit(origin)
+                # Force port parsing here so malformed/out-of-range ports fail
+                # before the WebSocket listener is created.
+                _ = parsed_origin.port
+            except ValueError as exc:
+                raise ValueError("invalid exact Origin allowlist entry") from exc
+            expected_scheme = "https" if not loopback else parsed_origin.scheme
+            if (
+                parsed_origin.scheme not in ({"https"} if not loopback else {"https", "http"})
+                or parsed_origin.hostname is None
+                or parsed_origin.username is not None
+                or parsed_origin.password is not None
+                or parsed_origin.path != ""
+                or parsed_origin.query
+                or parsed_origin.fragment
+                or origin != f"{parsed_origin.scheme}://{parsed_origin.netloc}"
+                or parsed_origin.scheme != expected_scheme
+            ):
+                raise ValueError("Origin entries must be exact origins without paths or credentials")
 
     from freefall.server import Hub, _start_windows_control, socket_path, take_owner_token, ws_logger
     from websockets.asyncio.server import serve as listen
