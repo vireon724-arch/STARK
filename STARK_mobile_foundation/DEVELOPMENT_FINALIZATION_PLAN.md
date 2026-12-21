@@ -140,3 +140,16 @@ PR #2 remains open and unmerged; `main` remains untouched. Green CI is not physi
 - [ ] Actual user-host installation/configuration, deployment-specific WSS certificate/hostname/firewall review, signing, and distribution remain open. CI artifacts are unsigned and are not an installable IPA.
 
 PR #2 remains open and unmerged; `main` is untouched. Google account login is intentionally out of scope; STARK's current secure device pairing is a separate authentication mechanism.
+
+## Latest verified status — 21 Dec 2026 (exact PR head a0bdb874cb2b0d3acb2c0c5e192b93a43bce880a)
+
+- [x] iOS workflow #50802189531 passed on this exact head: macOS host compile/permission/login-Keychain checks, Swift/Python compatibility and pairing tests, iPadOS Keychain simulator tests, iOS device Debug and Release builds, and unsigned build artifact upload.
+- [x] Windows workflow #50802189497 passed on the same exact head: host module compilation, Windows Credential Manager acceptance, and the full host/pairing test suite.
+- [x] The finalization, security review, and host-integration documentation are present on the current PR branch.
+- [x] The PR remains open and unmerged; its base is stark/reliability-v0.2-test. The main branch has not been changed.
+- [ ] A signed, installable iPad build is not available from the current CI workflow. The uploaded .app outputs are unsigned inspection artifacts; signing requires a valid Apple signing identity and provisioning setup. Do not treat a successful unsigned build as installable.
+- [ ] Physical iPad A16 acceptance remains open: install/launch, model download and resume, SHA-256 verification, airplane-mode inference, response latency, peak memory, thermal/battery impact, repeated load/unload, native pairing/enrollment/approval/revocation, and reconnect/background/foreground behavior.
+- [ ] Owner-controlled host installation and configuration remain open. Do not enable remote WSS until certificate/hostname, exact Origin, firewall, key provisioning, audit retention, and deployment threat review are complete.
+- [ ] Release-quality accessibility/layout review, privacy/App Store metadata, signing/distribution, and final security review remain open.
+
+This checkpoint supersedes earlier CI checkpoints above. Automated CI is green on the exact current PR head, but STARK is not yet device-verified, installable through the current artifact, or release-ready. No merge, public/LAN Gateway enablement, or modification of main is authorized by this checkpoint.
