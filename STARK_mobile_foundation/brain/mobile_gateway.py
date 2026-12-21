@@ -304,15 +304,20 @@ def make_websocket_router(
     limiter = _ConnectionRateLimiter()
 
     async def route(websocket: Any) -> None:
+        path = getattr(getattr(websocket, "request", None), "path", None)
+        # Preserve the upstream Freefall desktop route exactly: STARK's
+        # mobile-specific connection quotas must not cap existing desktop
+        # sessions or alter their reconnect behavior.
+        if path == "/v1/session":
+            await hub.websocket(websocket)
+            return
+
         ip = await limiter.acquire(websocket)
         if ip is None:
             await websocket.close(1013, "connection rate limit")
             return
         try:
-            path = getattr(getattr(websocket, "request", None), "path", None)
-            if path == "/v1/session":
-                await hub.websocket(websocket)
-            elif path == _ROUTE and gateway is not None:
+            if path == _ROUTE and gateway is not None:
                 await gateway(websocket)
             elif path == "/v1/mobile-admin" and admin_gateway is not None:
                 await admin_gateway(websocket)
