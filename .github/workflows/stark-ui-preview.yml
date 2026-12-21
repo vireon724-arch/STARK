@@ -7,14 +7,6 @@ on:
       - "STARK_mobile_foundation/mobile/ios/STARKPreview.xcodeproj/**"
       - "STARK_mobile_foundation/mobile/ios/STARK/Sources/**"
       - ".github/workflows/stark-ui-preview.yml"
-  push:
-    branches:
-      - stark/ipad-local-brain-v1
-    paths:
-      - "STARK_mobile_foundation/mobile/ios/STARKPreview/**"
-      - "STARK_mobile_foundation/mobile/ios/STARKPreview.xcodeproj/**"
-      - "STARK_mobile_foundation/mobile/ios/STARK/Sources/**"
-      - ".github/workflows/stark-ui-preview.yml"
   workflow_dispatch:
 
 concurrency:
