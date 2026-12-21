@@ -118,3 +118,14 @@ No merge was performed and `main` remains untouched. CI outputs are unsigned and
 - [ ] Signing, distribution, and App Store release review remain open.
 
 PR #2 remains open and unmerged; `main` remains untouched. Green CI is not physical-device acceptance or release approval.
+
+
+## Host filesystem security hardening — 21 Dec 2026 (commit c88188fdd55e86fa8ae7918d2e82a7ee676abaae)
+
+- [x] Added a shared fail-closed host filesystem security helper. POSIX paths enforce current-user ownership and 0700 directories / 0600 files.
+- [x] Windows paths now receive a protected DACL and current-user ownership. Allowed principals are limited to the current user, LocalSystem, and local Administrators; unexpected ACEs fail closed.
+- [x] Applied protection to the host state directory, pairing SQLite database and existing/new WAL/SHM sidecars, process lock, audit log and rotated backups, and TLS private-key file.
+- [x] Windows host workflow #50782135487 passed the full 84-test host/pairing suite, including the Windows DACL and inheritance test.
+- [x] In iOS workflow #50782135546, the macOS host job passed compilation, POSIX private-file permission tests, and isolated login-Keychain acceptance.
+- [ ] The iOS build job in #50782135546 is still running its iPadOS Keychain simulator test and device Debug/Release builds; do not mark those checks complete until the run concludes.
+- [ ] Physical iPad A16 acceptance and actual user-host installation/configuration remain required. CI does not certify the user's deployed filesystem, Windows profile ACL inheritance, backup policy, or certificate lifecycle.
