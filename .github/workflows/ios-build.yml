@@ -205,6 +205,19 @@ jobs:
             -derivedDataPath "$RUNNER_TEMP/STARKDerivedData" \
             CODE_SIGNING_ALLOWED=NO
 
+      - name: Validate bundled app privacy manifests
+        run: |
+          set -euo pipefail
+          SOURCE_MANIFEST="STARK_mobile_foundation/mobile/ios/STARK/Sources/PrivacyInfo.xcprivacy"
+          plutil -lint "$SOURCE_MANIFEST"
+          for CONFIG in Debug Release; do
+            APP="$RUNNER_TEMP/STARKDerivedData/Build/Products/${CONFIG}-iphoneos/STARK.app"
+            test -f "$APP/PrivacyInfo.xcprivacy"
+            plutil -lint "$APP/PrivacyInfo.xcprivacy"
+            /usr/libexec/PlistBuddy -c 'Print :NSPrivacyAccessedAPITypes:0:NSPrivacyAccessedAPIType' "$APP/PrivacyInfo.xcprivacy" | grep -Fx 'NSPrivacyAccessedAPICategoryUserDefaults'
+            /usr/libexec/PlistBuddy -c 'Print :NSPrivacyAccessedAPITypes:0:NSPrivacyAccessedAPITypeReasons:0' "$APP/PrivacyInfo.xcprivacy" | grep -Fx 'CA92.1'
+          done
+
       - name: Upload unsigned iOS build products for inspection
         uses: actions/upload-artifact@v4
         with:
