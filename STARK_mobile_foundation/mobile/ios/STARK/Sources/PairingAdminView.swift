@@ -3,6 +3,7 @@ import SwiftUI
 private enum PairingAdminConfirmation: String, Identifiable {
     case revokeDevice
     case retirePreviousKey
+    case rotateKey
     case removeOwnerToken
 
     var id: String { rawValue }
@@ -11,6 +12,7 @@ private enum PairingAdminConfirmation: String, Identifiable {
         switch self {
         case .revokeDevice: return "Revoke this paired device?"
         case .retirePreviousKey: return "Retire the previous encryption key?"
+        case .rotateKey: return "Rotate the pairing encryption key?"
         case .removeOwnerToken: return "Remove the saved owner token?"
         }
     }
@@ -21,6 +23,8 @@ private enum PairingAdminConfirmation: String, Identifiable {
             return "This invalidates the device credential and closes its active Gateway session. The device will need to pair again."
         case .retirePreviousKey:
             return "Only continue if the host confirms no active credential still depends on this key. The host will enforce that check."
+        case .rotateKey:
+            return "The host will re-encrypt active device credentials with a new key. Keep the host available until rotation completes. The previous key will remain available until it is safely retired."
         case .removeOwnerToken:
             return "Owner administration on this iPad will require saving the token again."
         }
@@ -221,7 +225,7 @@ struct PairingAdminView: View {
 
                 Section("Pairing encryption keys") {
                     Button("Rotate pairing encryption key") {
-                        Task { await rotateKey() }
+                        activeConfirmation = .rotateKey
                     }
                     .disabled(isBusy || !canConnect || !previousKeyID.isEmpty)
 
@@ -266,6 +270,11 @@ struct PairingAdminView: View {
                             Task { await revoke(deviceID: deviceID) }
                         }
                         pendingRevocationDeviceID = nil
+                        activeConfirmation = nil
+                    }
+                case .rotateKey:
+                    Button("Rotate encryption key") {
+                        Task { await rotateKey() }
                         activeConfirmation = nil
                     }
                 case .retirePreviousKey:
