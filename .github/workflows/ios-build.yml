@@ -196,16 +196,8 @@ jobs:
             -derivedDataPath "$RUNNER_TEMP/STARKKeychainTestDerivedData" \
             CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=-
 
-      - name: Build iPadOS-compatible iOS Simulator app
-        run: |
-          xcodebuild \
-            -project STARK_mobile_foundation/mobile/ios/STARK.xcodeproj \
-            -scheme STARK \
-            -sdk iphonesimulator \
-            -destination 'generic/platform=iOS Simulator' \
-            -derivedDataPath "$RUNNER_TEMP/STARKSimulatorDerivedData" \
-            CODE_SIGNING_ALLOWED=NO
-
+      # llama.swift's upstream XCFramework contains macOS and iOS-device slices only.
+      # It intentionally has no iOS Simulator slice, so app validation targets real iPad/iPhone device builds.
       - name: Build iOS device app
         run: |
           xcodebuild \
