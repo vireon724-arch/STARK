@@ -78,8 +78,8 @@ class HostFileSecurityTests(unittest.TestCase):
                 self.assertIsNotNone(dacl)
                 for index in range(dacl.GetAceCount()):
                     ace = dacl.GetAce(index)
-                    self.assertEqual(ace[0], win32security.ACCESS_ALLOWED_ACE_TYPE)
-                    self.assertIn(ace[3], allowed)
+                    self.assertEqual(ace[0][0], win32security.ACCESS_ALLOWED_ACE_TYPE)
+                    self.assertIn(ace[2], allowed)
 
             # A new file inherits only the three principals on the protected
             # state directory. Explicitly protect the file as well.
