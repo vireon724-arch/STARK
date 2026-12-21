@@ -63,8 +63,13 @@ class PersistentMobilePairingAuthority:
         self._ticket_ttl, self._challenge_ttl = ticket_ttl_seconds, challenge_ttl_seconds
         self._clock, self._random_bytes = clock, random_bytes
         self._lock = threading.RLock()
-        if database_path != ":memory:" and os.path.exists(database_path):
-            secure_private_path(database_path)
+        if database_path != ":memory:":
+            if os.path.exists(database_path):
+                secure_private_path(database_path)
+            for suffix in ("-wal", "-shm"):
+                sidecar = database_path + suffix
+                if os.path.exists(sidecar):
+                    secure_private_path(sidecar)
         self._db = sqlite3.connect(database_path, timeout=10, check_same_thread=False, isolation_level=None)
         if database_path != ":memory:":
             secure_private_path(database_path)
