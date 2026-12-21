@@ -156,6 +156,26 @@ class StarkPairingHostTests(unittest.IsolatedAsyncioTestCase):
                 ssl_context=object(), origins=["https://untrusted.example"]
             )
 
+        # Remote WSS allowlists accept exact HTTPS origins only. Paths,
+        # credentials, wildcard entries, and plaintext origins are rejected.
+        for invalid_origin in (
+            "http://stark.local",
+            "https://stark.local/admin",
+            "https://user@stark.local",
+            "*",
+            "https://stark.local?mode=debug",
+        ):
+            with self.subTest(origin=invalid_origin):
+                with self.assertRaises(ValueError):
+                    await serve_with_pairing(
+                        object(),
+                        database_path=os.path.join(self.tmp.name, "remote.sqlite3"),
+                        host="192.0.2.20",
+                        allow_remote=True,
+                        ssl_context=object(),
+                        origins=["https://stark.local", invalid_origin],
+                    )
+
     async def test_loopback_plaintext_is_the_only_default_listener_mode(self):
         from stark_pairing_host import _is_loopback_host
 
