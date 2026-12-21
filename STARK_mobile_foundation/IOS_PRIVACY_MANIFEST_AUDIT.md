@@ -35,6 +35,19 @@ A basic strings scan of the embedded binary did not find the app's specific `Use
 - Embedded framework manifest: **no manifest found**.
 - Third-party binary required-reason API assessment: **not conclusively closed**. The upstream binary-only XCFramework limits source-level inspection; a strings scan is not sufficient to certify the binary's complete API usage. Do not invent an app-level declaration on behalf of the third-party framework. If Apple or the SDK publisher confirms that this framework uses required-reason APIs, obtain a corrected framework distribution with its own valid manifest before release.
 
+## Targeted exact-tag source review — 21 Dec 2026
+
+A targeted source review was performed against the exact llama.cpp b13368 Git tree (7b923e60af99239b876f33c192b736623ab573cf), rather than the moving default branch.
+
+- src/llama-mmap.cpp:425 contains an fstat(fd, &file_stats) call inside the #ifdef __linux__ direct-I/O helper. That helper is excluded from the iOS build path; it is not evidence that the iOS framework calls fstat.
+- ggml/src/ggml-metal/ggml-metal-device.m:428 calls -[NSFileManager attributesOfItemAtPath:error:] while checking whether a discovered Metal library path is a symbolic link. The code reads NSFileType from the returned attributes; it does not read creation/modification dates or file size at this call site.
+- Apple's FileTimestamp required-reason API list names APIs such as stat, fstat, lstat, getattrlist, and date-key accessors. It does not list attributesOfItemAtPath:error: by name. This source finding therefore does not by itself justify adding a FileTimestamp declaration to the framework manifest.
+- The targeted source review is not a complete whole-tree build-configuration proof and cannot certify every symbol in the distributed prebuilt XCFramework. It narrows the uncertainty but does not close the binary-level audit.
+
+Exact source references:
+- https://github.com/ggml-org/llama.cpp/blob/7b923e60af99239b876f33c192b736623ab573cf/src/llama-mmap.cpp#L419-L437
+- https://github.com/ggml-org/llama.cpp/blob/7b923e60af99239b876f33c192b736623ab573cf/ggml/src/ggml-metal/ggml-metal-device.m#L414-L449
+- Apple FileTimestamp required-reason API list: https://developer.apple.com/documentation/bundleresources/app-privacy-configuration/nsprivacyaccessedapitypes/nsprivacyaccessedapitype
 ## Release boundary
 
 The CI build is unsigned. This audit does not establish signing, installability, physical iPad acceptance, host deployment acceptance, or App Store readiness.
