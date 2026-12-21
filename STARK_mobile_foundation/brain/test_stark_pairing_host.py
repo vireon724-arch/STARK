@@ -176,6 +176,28 @@ class StarkPairingHostTests(unittest.IsolatedAsyncioTestCase):
                         origins=["https://stark.local", invalid_origin],
                     )
 
+    async def test_listener_rejects_invalid_host_and_port_before_startup(self):
+        from stark_pairing_host import serve_with_pairing
+
+        for host in ("", "  ", " 127.0.0.1"):
+            with self.subTest(host=host):
+                with self.assertRaises(ValueError):
+                    await serve_with_pairing(
+                        object(),
+                        database_path=os.path.join(self.tmp.name, "invalid-host.sqlite3"),
+                        host=host,
+                    )
+
+        for port in (0, -1, 65536, True):
+            with self.subTest(port=port):
+                with self.assertRaises(ValueError):
+                    await serve_with_pairing(
+                        object(),
+                        database_path=os.path.join(self.tmp.name, "invalid-port.sqlite3"),
+                        host="127.0.0.1",
+                        port=port,
+                    )
+
     async def test_loopback_plaintext_is_the_only_default_listener_mode(self):
         from stark_pairing_host import _is_loopback_host
 
