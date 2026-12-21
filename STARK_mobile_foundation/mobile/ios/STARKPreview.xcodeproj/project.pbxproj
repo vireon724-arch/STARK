@@ -1,0 +1,44 @@
+// !$*UTF8*$!
+{
+ archiveVersion = 1; classes = {}; objectVersion = 56;
+ objects = {
+		B00000000000000000000001 /* BrainConnection.swift in Sources */ = {isa = PBXBuildFile; fileRef = F00000000000000000000001 /* BrainConnection.swift */; };
+		B00000000000000000000002 /* BrainConnectionLifecycle.swift in Sources */ = {isa = PBXBuildFile; fileRef = F00000000000000000000002 /* BrainConnectionLifecycle.swift */; };
+		B00000000000000000000003 /* BrainDeviceCredentialStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = F00000000000000000000003 /* BrainDeviceCredentialStore.swift */; };
+		B00000000000000000000004 /* BrainEndpoint.swift in Sources */ = {isa = PBXBuildFile; fileRef = F00000000000000000000004 /* BrainEndpoint.swift */; };
+		B00000000000000000000005 /* BrainMobileAuth.swift in Sources */ = {isa = PBXBuildFile; fileRef = F00000000000000000000005 /* BrainMobileAuth.swift */; };
+		B00000000000000000000006 /* BrainOwnerProof.swift in Sources */ = {isa = PBXBuildFile; fileRef = F00000000000000000000006 /* BrainOwnerProof.swift */; };
+		B00000000000000000000007 /* BrainOwnerTokenStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = F00000000000000000000007 /* BrainOwnerTokenStore.swift */; };
+		B00000000000000000000008 /* BrainSocket.swift in Sources */ = {isa = PBXBuildFile; fileRef = F00000000000000000000008 /* BrainSocket.swift */; };
+		B00000000000000000000009 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F00000000000000000000009 /* ContentView.swift */; };
+		B0000000000000000000000A /* LocalChatHistoryStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0000000000000000000000A /* LocalChatHistoryStore.swift */; };
+		B0000000000000000000000B /* PairingAdminClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0000000000000000000000B /* PairingAdminClient.swift */; };
+		B0000000000000000000000C /* PairingAdminView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0000000000000000000000C /* PairingAdminView.swift */; };
+		B0000000000000000000000D /* PairingEnrollmentClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0000000000000000000000D /* PairingEnrollmentClient.swift */; };
+		B0000000000000000000000E /* RemoteBrainView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0000000000000000000000E /* RemoteBrainView.swift */; };
+		B0000000000000000000000F /* STARKApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0000000000000000000000F /* STARKApp.swift */; };
+		B00000000000000000000010 /* ToolPermissionBroker.swift in Sources */ = {isa = PBXBuildFile; fileRef = F00000000000000000000010 /* ToolPermissionBroker.swift */; };
+		B00000000000000000000011 /* ToolPermissionsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F00000000000000000000011 /* ToolPermissionsView.swift */; };
+  B00000000000000000000062 = {isa = PBXBuildFile; fileRef = F00000000000000000000062; };
+  B00000000000000000000061 = {isa = PBXBuildFile; fileRef = F00000000000000000000061; };
+  F00000000000000000000062 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PreviewLocalBrainService.swift; sourceTree = "<group>"; };
+  F00000000000000000000061 = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
+  F00000000000000000000063 = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = STARKPreview.app; sourceTree = BUILT_PRODUCTS_DIR; };
+  G00000000000000000000001 = {isa = PBXGroup; children = (G00000000000000000000002, G00000000000000000000003, G00000000000000000000004,); sourceTree = "<group>"; };
+  G00000000000000000000002 = {isa = PBXGroup; children = (F00000000000000000000001, F00000000000000000000002, F00000000000000000000003, F00000000000000000000004, F00000000000000000000005, F00000000000000000000006, F00000000000000000000007, F00000000000000000000008, F00000000000000000000009, F0000000000000000000000A, F0000000000000000000000B, F0000000000000000000000C, F0000000000000000000000D, F0000000000000000000000E, F0000000000000000000000F, F00000000000000000000010, F00000000000000000000011,); path = ../STARK/Sources; sourceTree = "<group>"; };
+  G00000000000000000000003 = {isa = PBXGroup; children = (F00000000000000000000062, F00000000000000000000061,); path = ../STARKPreview; sourceTree = "<group>"; };
+  G00000000000000000000004 = {isa = PBXGroup; children = (F00000000000000000000063,); name = Products; sourceTree = "<group>"; };
+  T00000000000000000000001 = {isa = PBXNativeTarget; buildConfigurationList = C00000000000000000000001; buildPhases = (P00000000000000000000002, P00000000000000000000003, P00000000000000000000004,); buildRules = (); dependencies = (); name = STARKPreview; productName = STARKPreview; productReference = F00000000000000000000063; productType = "com.apple.product-type.application"; };
+  P00000000000000000000002 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (B00000000000000000000001, B00000000000000000000002, B00000000000000000000003, B00000000000000000000004, B00000000000000000000005, B00000000000000000000006, B00000000000000000000007, B00000000000000000000008, B00000000000000000000009, B0000000000000000000000A, B0000000000000000000000B, B0000000000000000000000C, B0000000000000000000000D, B0000000000000000000000E, B0000000000000000000000F, B00000000000000000000010, B00000000000000000000011, B00000000000000000000062,); runOnlyForDeploymentPostprocessing = 0; };
+  P00000000000000000000003 = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+  P00000000000000000000004 = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (B00000000000000000000061,); runOnlyForDeploymentPostprocessing = 0; };
+  C00000000000000000000001 = {isa = XCConfigurationList; buildConfigurations = (C00000000000000000000003, C00000000000000000000004,); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+  C00000000000000000000002 = {isa = XCConfigurationList; buildConfigurations = (C00000000000000000000005, C00000000000000000000006,); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+  C00000000000000000000003 = {isa = XCBuildConfiguration; buildSettings = {GENERATE_INFOPLIST_FILE = YES; INFOPLIST_KEY_CFBundleDisplayName = "STARK Preview"; IPHONEOS_DEPLOYMENT_TARGET = 17.0; PRODUCT_BUNDLE_IDENTIFIER = com.vireonlabs.stark.preview; PRODUCT_NAME = "$(TARGET_NAME)"; SDKROOT = iphonesimulator; SUPPORTED_PLATFORMS = iphonesimulator; SWIFT_VERSION = 5.0; TARGETED_DEVICE_FAMILY = "1,2"; CODE_SIGNING_ALLOWED = NO; }; name = Debug; };
+  C00000000000000000000004 = {isa = XCBuildConfiguration; buildSettings = {GENERATE_INFOPLIST_FILE = YES; INFOPLIST_KEY_CFBundleDisplayName = "STARK Preview"; IPHONEOS_DEPLOYMENT_TARGET = 17.0; PRODUCT_BUNDLE_IDENTIFIER = com.vireonlabs.stark.preview; PRODUCT_NAME = "$(TARGET_NAME)"; SDKROOT = iphonesimulator; SUPPORTED_PLATFORMS = iphonesimulator; SWIFT_VERSION = 5.0; TARGETED_DEVICE_FAMILY = "1,2"; CODE_SIGNING_ALLOWED = NO; }; name = Release; };
+  C00000000000000000000005 = {isa = XCBuildConfiguration; buildSettings = {SDKROOT = iphoneos; SWIFT_VERSION = 5.0; }; name = Debug; };
+  C00000000000000000000006 = {isa = XCBuildConfiguration; buildSettings = {SDKROOT = iphoneos; SWIFT_VERSION = 5.0; }; name = Release; };
+  P00000000000000000000001 = {isa = PBXProject; attributes = {BuildIndependentTargetsInParallel = YES; LastUpgradeCheck = 1600;}; buildConfigurationList = C00000000000000000000002; compatibilityVersion = "Xcode 14.0"; developmentRegion = en; mainGroup = G00000000000000000000001; productRefGroup = G00000000000000000000004; projectDirPath = ""; projectRoot = ""; targets = (T00000000000000000000001,); };
+ };
+ rootObject = P00000000000000000000001;
+}
