@@ -8,14 +8,15 @@ from pathlib import Path
 def secure_private_path(path: str | os.PathLike[str], *, directory: bool = False) -> None:
     """Apply a protected Windows DACL to a private host path.
 
-    Only the current user, LocalSystem, and local Administrators receive access.
-    Directory ACEs are inherited by files created below the state directory.
-    On non-Windows systems the caller's POSIX mode/ownership policy remains
-    authoritative and this helper is a no-op.
+    On POSIX, require current-user ownership and enforce 0700 directories /
+    0600 files. On Windows, only the current user, LocalSystem, and local
+    Administrators receive access; directory ACEs are inherited by new files.
     """
     target = Path(path)
     if target.is_symlink() or not target.exists():
         raise PermissionError("private host path must exist and must not be a symlink")
+    if directory != target.is_dir() or (not directory and not target.is_file()):
+        raise PermissionError("private host path has an unexpected filesystem type")
 
     if os.name == "posix":
         info = target.stat()
