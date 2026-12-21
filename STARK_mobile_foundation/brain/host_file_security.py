@@ -98,6 +98,6 @@ def secure_private_path(path: str | os.PathLike[str], *, directory: bool = False
     for index in range(actual_dacl.GetAceCount()):
         ace = actual_dacl.GetAce(index)
         if len(ace) != 4 or ace[0] != win32security.ACCESS_ALLOWED_ACE_TYPE:
-            raise PermissionError("STARK host path contains an unsupported ACL entry")
+            raise PermissionError(f"STARK host path contains an unsupported ACL entry: {ace!r}")
         if ace[3] not in allowed_sids:
             raise PermissionError("STARK host path grants access to an unexpected principal")
