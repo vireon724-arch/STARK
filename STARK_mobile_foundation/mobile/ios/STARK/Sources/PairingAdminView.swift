@@ -1,5 +1,32 @@
 import SwiftUI
 
+private enum PairingAdminConfirmation: String, Identifiable {
+    case revokeDevice
+    case retirePreviousKey
+    case removeOwnerToken
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .revokeDevice: return "Revoke this paired device?"
+        case .retirePreviousKey: return "Retire the previous encryption key?"
+        case .removeOwnerToken: return "Remove the saved owner token?"
+        }
+    }
+
+    var message: String {
+        switch self {
+        case .revokeDevice:
+            return "This invalidates the device credential and closes its active Gateway session. The device will need to pair again."
+        case .retirePreviousKey:
+            return "Only continue if the host confirms no active credential still depends on this key. The host will enforce that check."
+        case .removeOwnerToken:
+            return "Owner administration on this iPad will require saving the token again."
+        }
+    }
+}
+
 struct PairingAdminView: View {
     @State private var endpoint = ""
     @State private var enrollmentEndpoint = ""
@@ -52,7 +79,7 @@ struct PairingAdminView: View {
 
                     if hasStoredOwnerToken {
                         Button("Remove saved owner token", role: .destructive) {
-                            showRemoveOwnerTokenConfirmation = true
+                            activeConfirmation = .removeOwnerToken
                         }
                         .disabled(isBusy)
                     }
@@ -174,7 +201,7 @@ struct PairingAdminView: View {
                                     .foregroundStyle(.secondary)
                                 Button("Revoke this device", role: .destructive) {
                                     pendingRevocationDeviceID = device.deviceID
-                                    showRevokeConfirmation = true
+                                    activeConfirmation = .revokeDevice
                                 }
                                 .disabled(isBusy)
                             }
@@ -208,7 +235,7 @@ struct PairingAdminView: View {
                         Text("Previous key: " + previousKeyID)
                             .font(.caption.monospaced())
                         Button("Retire previous key", role: .destructive) {
-                            showRetireKeyConfirmation = true
+                            activeConfirmation = .retirePreviousKey
                         }
                         .disabled(isBusy || !canConnect)
                     }
@@ -226,30 +253,42 @@ struct PairingAdminView: View {
             }
             .navigationTitle("Pairing administration")
             .navigationBarTitleDisplayMode(.inline)
-            .confirmationDialog("Revoke this paired device?", isPresented: $showRevokeConfirmation, titleVisibility: .visible) {
-                Button("Revoke device", role: .destructive) {
-                    if let deviceID = pendingRevocationDeviceID, !deviceID.isEmpty {
-                        Task { await revoke(deviceID: deviceID) }
+            .confirmationDialog(
+                activeConfirmation?.title ?? "Confirm action",
+                isPresented: Binding(
+                    get: { activeConfirmation != nil },
+                    set: { if !$0 { activeConfirmation = nil } }
+                ),
+                titleVisibility: .visible
+            ) {
+                switch activeConfirmation {
+                case .revokeDevice:
+                    Button("Revoke device", role: .destructive) {
+                        if let deviceID = pendingRevocationDeviceID, !deviceID.isEmpty {
+                            Task { await revoke(deviceID: deviceID) }
+                        }
+                        pendingRevocationDeviceID = nil
+                        activeConfirmation = nil
                     }
+                case .retirePreviousKey:
+                    Button("Retire previous key", role: .destructive) {
+                        Task { await retirePreviousKey() }
+                        activeConfirmation = nil
+                    }
+                case .removeOwnerToken:
+                    Button("Remove owner token", role: .destructive) {
+                        removeOwnerToken()
+                        activeConfirmation = nil
+                    }
+                case .none:
+                    EmptyView()
+                }
+                Button("Cancel", role: .cancel) {
                     pendingRevocationDeviceID = nil
+                    activeConfirmation = nil
                 }
-                Button("Cancel", role: .cancel) { pendingRevocationDeviceID = nil }
             } message: {
-                Text("This invalidates the device credential and closes its active Gateway session. The device will need to pair again.")
-            }
-            .confirmationDialog("Retire the previous encryption key?", isPresented: $showRetireKeyConfirmation, titleVisibility: .visible) {
-                Button("Retire previous key", role: .destructive) {
-                    Task { await retirePreviousKey() }
-                }
-                Button("Cancel", role: .cancel) {}
-            } message: {
-                Text("Only continue if the host confirms no active credential still depends on this key. The host will enforce that check.")
-            }
-            .confirmationDialog("Remove the saved owner token?", isPresented: $showRemoveOwnerTokenConfirmation, titleVisibility: .visible) {
-                Button("Remove owner token", role: .destructive) { removeOwnerToken() }
-                Button("Cancel", role: .cancel) {}
-            } message: {
-                Text("Owner administration on this iPad will require saving the token again.")
+                Text(activeConfirmation?.message ?? "")
             }
             .onAppear {
                 hasStoredOwnerToken = (try? BrainOwnerTokenStore().load()) != nil
