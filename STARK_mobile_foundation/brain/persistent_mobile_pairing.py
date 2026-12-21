@@ -16,6 +16,7 @@ import time
 from typing import Callable
 
 from mobile_device_auth import verify_mobile_device_proof
+from host_file_security import secure_private_path
 
 _TICKET_RE = re.compile(r"^[A-Za-z0-9_-]{40,64}$")
 _DEVICE_RE = re.compile(r"^[A-Za-z0-9_-]{1,128}$")
@@ -62,13 +63,20 @@ class PersistentMobilePairingAuthority:
         self._ticket_ttl, self._challenge_ttl = ticket_ttl_seconds, challenge_ttl_seconds
         self._clock, self._random_bytes = clock, random_bytes
         self._lock = threading.RLock()
+        if database_path != ":memory:":
+            secure_private_path(database_path)
         self._db = sqlite3.connect(database_path, timeout=10, check_same_thread=False, isolation_level=None)
-        if os.name == "posix" and database_path != ":memory:":
-            os.chmod(database_path, 0o600)
+        if database_path != ":memory:":
+            secure_private_path(database_path)
         self._db.row_factory = sqlite3.Row
         with self._lock:
             self._db.execute("PRAGMA foreign_keys=ON")
             self._db.execute("PRAGMA journal_mode=WAL")
+            if database_path != ":memory:":
+                for suffix in ("-wal", "-shm"):
+                    sidecar = database_path + suffix
+                    if os.path.exists(sidecar):
+                        secure_private_path(sidecar)
             self._db.execute("PRAGMA synchronous=FULL")
             self._db.execute("PRAGMA busy_timeout=10000")
             self._db.executescript("""
