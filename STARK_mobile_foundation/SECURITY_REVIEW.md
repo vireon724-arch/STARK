@@ -59,3 +59,15 @@ Do not call STARK production-ready or enable remote Gateway deployment until the
 - TLS private-key file ACL/permission validation and operational certificate lifecycle review remain open. Keep remote WSS disabled; loopback remains the safe default.
 - The uploaded `stark-unsigned-ios-builds` artifact is 10,298,321 bytes and is unsigned. It is not an installable IPA.
 - Physical iPad A16 acceptance, actual host installation, remote deployment review, signing/distribution, and release review remain blockers. PR #2 is open/unmerged and `main` is unchanged.
+
+
+## Follow-up: Windows DACL hardening implemented — 21 Dec 2026
+
+The earlier note that Windows state-file DACL validation was not implemented is superseded by commit `c88188fdd55e86fa8ae7918d2e82a7ee676abaae`.
+
+- The host now applies a protected DACL and current-user ownership to sensitive Windows paths. The allowed principals are the current user, LocalSystem, and local Administrators. The helper reads the resulting descriptor back and fails closed if it is unprotected or contains an unexpected ACE/principal.
+- POSIX paths enforce current-user ownership and 0700 directory / 0600 file modes.
+- The policy covers the state directory, database, existing/new SQLite WAL/SHM files, process lock, audit log and rotated backups, and TLS private-key file.
+- Windows workflow #50782135487 passed the full host/pairing suite, including the Windows DACL inheritance test. iOS workflow #50782135546 macOS host job passed the POSIX permission tests and isolated login-Keychain acceptance.
+- Remaining deployment caveat: CI tests the helper and host integration on clean runners; it does not validate an actual user-host install, pre-existing profile-specific ACLs, backup tooling, certificate storage lifecycle, or operational recovery. Inspect the target host at deployment time. Keep remote WSS disabled until certificate/hostname, Origin, firewall, and deployment threat review pass.
+- iOS workflow #50782135546 build job is still running; physical iPad acceptance, signing, distribution, and release review remain open.
