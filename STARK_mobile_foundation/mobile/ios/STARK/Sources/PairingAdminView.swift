@@ -10,6 +10,10 @@ struct PairingAdminView: View {
     @State private var newTicket: String?
     @State private var pairingTicket = ""
     @State private var revokeDeviceID = ""
+    @State private var pendingRevocationDeviceID: String?
+    @State private var showRevokeConfirmation = false
+    @State private var showRetireKeyConfirmation = false
+    @State private var showRemoveOwnerTokenConfirmation = false
     @AppStorage("com.vireonlabs.stark.previous-pairing-key-id") private var previousKeyID = ""
     @AppStorage("com.vireonlabs.stark.active-pairing-key-id") private var activeKeyID = ""
     @State private var status = "Pairing administration is available only when the host admin route is configured."
@@ -48,7 +52,7 @@ struct PairingAdminView: View {
 
                     if hasStoredOwnerToken {
                         Button("Remove saved owner token", role: .destructive) {
-                            removeOwnerToken()
+                            showRemoveOwnerTokenConfirmation = true
                         }
                         .disabled(isBusy)
                     }
@@ -169,7 +173,8 @@ struct PairingAdminView: View {
                                     .font(.caption.monospaced())
                                     .foregroundStyle(.secondary)
                                 Button("Revoke this device", role: .destructive) {
-                                    Task { await revoke(deviceID: device.deviceID) }
+                                    pendingRevocationDeviceID = device.deviceID
+                                    showRevokeConfirmation = true
                                 }
                                 .disabled(isBusy)
                             }
@@ -183,7 +188,8 @@ struct PairingAdminView: View {
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                     Button("Revoke device", role: .destructive) {
-                        Task { await revokeDevice() }
+                        pendingRevocationDeviceID = revokeDeviceID.trimmingCharacters(in: .whitespacesAndNewlines)
+                        showRevokeConfirmation = true
                     }
                     .disabled(isBusy || !canConnect || revokeDeviceID.isEmpty)
                 }
@@ -202,7 +208,7 @@ struct PairingAdminView: View {
                         Text("Previous key: " + previousKeyID)
                             .font(.caption.monospaced())
                         Button("Retire previous key", role: .destructive) {
-                            Task { await retirePreviousKey() }
+                            showRetireKeyConfirmation = true
                         }
                         .disabled(isBusy || !canConnect)
                     }
@@ -220,6 +226,31 @@ struct PairingAdminView: View {
             }
             .navigationTitle("Pairing administration")
             .navigationBarTitleDisplayMode(.inline)
+            .confirmationDialog("Revoke this paired device?", isPresented: $showRevokeConfirmation, titleVisibility: .visible) {
+                Button("Revoke device", role: .destructive) {
+                    if let deviceID = pendingRevocationDeviceID, !deviceID.isEmpty {
+                        Task { await revoke(deviceID: deviceID) }
+                    }
+                    pendingRevocationDeviceID = nil
+                }
+                Button("Cancel", role: .cancel) { pendingRevocationDeviceID = nil }
+            } message: {
+                Text("This invalidates the device credential and closes its active Gateway session. The device will need to pair again.")
+            }
+            .confirmationDialog("Retire the previous encryption key?", isPresented: $showRetireKeyConfirmation, titleVisibility: .visible) {
+                Button("Retire previous key", role: .destructive) {
+                    Task { await retirePreviousKey() }
+                }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("Only continue if the host confirms no active credential still depends on this key. The host will enforce that check.")
+            }
+            .confirmationDialog("Remove the saved owner token?", isPresented: $showRemoveOwnerTokenConfirmation, titleVisibility: .visible) {
+                Button("Remove owner token", role: .destructive) { removeOwnerToken() }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("Owner administration on this iPad will require saving the token again.")
+            }
             .onAppear {
                 hasStoredOwnerToken = (try? BrainOwnerTokenStore().load()) != nil
             }
