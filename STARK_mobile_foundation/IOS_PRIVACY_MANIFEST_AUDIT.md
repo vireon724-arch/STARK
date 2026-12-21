@@ -1,8 +1,8 @@
 # STARK iOS privacy-manifest audit checkpoint
 
 Date: 21 Dec 2026  
-Audited source head before lockfile commit: `abcc6e18e5a1c9b5509a6fc70a0088bd258d51e0`  
-Successful exact-head iOS CI: [run #50816159216](https://github.com/vireon724-arch/STARK/actions/runs/50816159216).
+Audited source head: `835afc6ef94631d8d2e924bbaaf69eb4bf9ad319`  
+Successful exact-head iOS CI: [run #50821440600](https://github.com/vireon724-arch/STARK/actions/runs/50821440600). The same commit's Windows host acceptance run [#50821440535](https://github.com/vireon724-arch/STARK/actions/runs/50821440535) also passed.
 
 ## App-owned privacy manifest
 
