@@ -209,3 +209,18 @@ PR #2 remains open and unmerged. No change to `main`, no public/LAN Gateway enab
 - [ ] Actual owner-controlled host installation/configuration, deployment-specific security review, and final signed-archive privacy report remain open. Do not enable public/LAN Gateway deployment or claim release readiness before these gates pass.
 
 PR #2 remains open and unmerged, targeting `stark/reliability-v0.2-test`; `main` remains unchanged. No external AI API, cloud fallback, or new API key was added. CI success is not physical-device acceptance or release approval.
+
+
+## Latest exact-head verification — 21 Dec 2026 (commit 0046bb06ce4914163a8f81b58dcd020afcbd8853)
+
+- [x] iOS workflow [#50845225287](https://github.com/vireon724-arch/STARK/actions/runs/50845225287) passed on the exact current PR head. AppIcon generation; Swift endpoint, authentication, owner-proof, pairing admin/enrollment, transport/lifecycle, and local storage/permission tests; localhost WebSocket smoke test; iPadOS Keychain simulator tests; unsigned device Debug/Release builds; app privacy-manifest validation; and embedded llama framework symbol/selector audit all passed.
+- [x] The same iOS workflow's macOS host job passed host compilation, POSIX private-path tests, and isolated login-Keychain acceptance.
+- [x] Windows workflow [#50845225278](https://github.com/vireon724-arch/STARK/actions/runs/50845225278) passed on the same exact head, including Windows Credential Manager acceptance and the host/pairing test suite.
+- [x] Native SwiftUI simulator preview [#50845225289](https://github.com/vireon724-arch/STARK/actions/runs/50845225289) passed on the same exact head. It built/launched the simulator-only preview fixture and captured onboarding and home-screen PNGs; artifact `stark-native-swiftui-preview` expires 28 Dec 2026. The fixture does not run the local model or validate physical-device behavior.
+- [x] Exact-head unsigned iOS artifact `stark-unsigned-ios-builds` was uploaded (12,407,248 bytes; SHA-256 `a6902bda5fbca257d0b63a2929881e69473f41b10c2230e87cb9bbe44c93b`). It is not an installable IPA.
+- [ ] Physical iPad A16 acceptance: install, download/resume/hash verification, airplane-mode inference, latency, peak memory, thermal/battery behavior, repeated load/unload, pairing/enrollment/approval/revocation, and background/foreground reconnect.
+- [ ] Apple signing/provisioning and signed installable build. Signing must be handled through a valid adult-managed Apple developer account and secure signing host/CI; no signing credentials belong in the repository or chat.
+- [ ] Actual owner-controlled host installation/configuration and deployment-specific security review. Keep remote WSS disabled until certificate/hostname, firewall, exact Origin, certificate lifecycle, rate limits, audit retention, and threat review are complete.
+- [ ] Final signed-archive privacy report and any remaining accessibility/release review.
+
+PR #2 remains open and unmerged. `main` is unchanged. No external AI API, cloud fallback, or API key has been added. CI-verified is not device-verified or release-ready.
