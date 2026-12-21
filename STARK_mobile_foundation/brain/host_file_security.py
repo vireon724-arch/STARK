@@ -83,8 +83,11 @@ def secure_private_path(path: str | os.PathLike[str], *, directory: bool = False
     # Read back the descriptor: fail closed if the protected DACL did not
     # persist or if an unexpected principal is present.
     descriptor = win32security.GetFileSecurity(
-        str(target), win32security.DACL_SECURITY_INFORMATION
+        str(target),
+        win32security.OWNER_SECURITY_INFORMATION | win32security.DACL_SECURITY_INFORMATION,
     )
+    if descriptor.GetSecurityDescriptorOwner() != user_sid:
+        raise PermissionError("STARK host path must be owned by the current user")
     control, _ = descriptor.GetSecurityDescriptorControl()
     if not control & win32security.SE_DACL_PROTECTED:
         raise PermissionError("STARK host path DACL is not protected")
