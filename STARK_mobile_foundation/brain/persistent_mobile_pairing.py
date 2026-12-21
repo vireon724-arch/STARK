@@ -72,16 +72,24 @@ class PersistentMobilePairingAuthority:
                     secure_private_path(sidecar)
         self._db = sqlite3.connect(database_path, timeout=10, check_same_thread=False, isolation_level=None)
         if database_path != ":memory:":
-            secure_private_path(database_path)
+            try:
+                secure_private_path(database_path)
+            except Exception:
+                self._db.close()
+                raise
         self._db.row_factory = sqlite3.Row
         with self._lock:
             self._db.execute("PRAGMA foreign_keys=ON")
             self._db.execute("PRAGMA journal_mode=WAL")
             if database_path != ":memory:":
-                for suffix in ("-wal", "-shm"):
-                    sidecar = database_path + suffix
-                    if os.path.exists(sidecar):
-                        secure_private_path(sidecar)
+                try:
+                    for suffix in ("-wal", "-shm"):
+                        sidecar = database_path + suffix
+                        if os.path.exists(sidecar):
+                            secure_private_path(sidecar)
+                except Exception:
+                    self._db.close()
+                    raise
             self._db.execute("PRAGMA synchronous=FULL")
             self._db.execute("PRAGMA busy_timeout=10000")
             self._db.executescript("""
