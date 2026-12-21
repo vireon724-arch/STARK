@@ -62,9 +62,9 @@ class HostFileSecurityTests(unittest.TestCase):
             finally:
                 win32api.CloseHandle(token)
             allowed = {
-                user_sid,
-                win32security.ConvertStringSidToSid("S-1-5-18"),
-                win32security.ConvertStringSidToSid("S-1-5-32-544"),
+                win32security.ConvertSidToStringSid(user_sid),
+                "S-1-5-18",
+                "S-1-5-32-544",
             }
             def assert_restricted_acl(path, *, protected):
                 descriptor = win32security.GetFileSecurity(
@@ -79,7 +79,7 @@ class HostFileSecurityTests(unittest.TestCase):
                 for index in range(dacl.GetAceCount()):
                     ace = dacl.GetAce(index)
                     self.assertEqual(ace[0][0], win32security.ACCESS_ALLOWED_ACE_TYPE)
-                    self.assertIn(ace[2], allowed)
+                    self.assertIn(win32security.ConvertSidToStringSid(ace[2]), allowed)
 
             # A new file inherits only the three principals on the protected
             # state directory. Explicitly protect the file as well.
