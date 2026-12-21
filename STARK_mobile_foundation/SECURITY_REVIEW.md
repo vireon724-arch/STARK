@@ -71,3 +71,14 @@ The earlier note that Windows state-file DACL validation was not implemented is 
 - Windows workflow #50782135487 passed the full host/pairing suite, including the Windows DACL inheritance test. iOS workflow #50782135546 macOS host job passed the POSIX permission tests and isolated login-Keychain acceptance.
 - Remaining deployment caveat: CI tests the helper and host integration on clean runners; it does not validate an actual user-host install, pre-existing profile-specific ACLs, backup tooling, certificate storage lifecycle, or operational recovery. Inspect the target host at deployment time. Keep remote WSS disabled until certificate/hostname, Origin, firewall, and deployment threat review pass.
 - iOS workflow #50782135546 build job is still running; physical iPad acceptance, signing, distribution, and release review remain open.
+
+
+## Exact-head security verification update — 21 Dec 2026 (commit ea784999b0e7901f1089d01a96e9b5948e3f2f43)
+
+- iOS workflow #50782596641 passed on the exact head, including iPadOS Keychain simulator tests and unsigned device Debug/Release builds.
+- Windows workflow #50782596714 passed on the same head, including the full host/pairing test suite and Windows Credential Manager acceptance.
+- The host filesystem security helper enforces POSIX owner-only modes and protected Windows DACLs for host state and sensitive paths. macOS POSIX permission tests and isolated login-Keychain acceptance passed on the exact head.
+- These are CI-runner checks, not validation of the user's actual host profile, filesystem, backup tooling, certificate lifecycle, or operational recovery.
+- Physical iPad A16 testing, actual host installation, remote WSS deployment review, signing, and release review remain blockers. Keep remote Gateway deployment disabled; loopback remains the safe default.
+
+Google OAuth/account login is not implemented and is not part of the current authentication boundary. Device pairing and owner-authenticated administration remain distinct.
