@@ -56,7 +56,6 @@ jobs:
             "$RUNNER_TEMP/stark-python/bin/python" -m unittest -v test_mobile_pairing_macos_keystore
 
   build:
-    needs: cancel-stale
     runs-on: macos-15
     timeout-minutes: 30
 
