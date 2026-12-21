@@ -36,3 +36,12 @@ The upstream llama.cpp XCFramework is device-only (no iOS Simulator slice). CI t
 ## Not production-ready yet
 
 Physical A16 performance/memory validation, on-device verification of resumable model downloads and interrupted-chat retry, accessibility review, privacy labels, final signing identity, App Store metadata, and a separately reviewed optional cloud provider are still required. No claim of production readiness should be made until those gates pass.
+
+
+## Signing and physical iPad installation
+
+The GitHub Actions workflow currently builds unsigned Debug and Release device products for inspection. These artifacts are not an installable IPA and cannot be installed on the iPad by opening the artifact alone.
+
+A physical-device installation path needs an Apple development signing identity and a provisioning profile that includes the target device. TestFlight distribution additionally requires the appropriate paid Apple Developer Program membership and App Store Connect setup. Account Holder enrollment and legal agreements must be handled by an adult who meets Apple's age and identity requirements; do not share Apple passwords, verification codes, certificates, private keys, or provisioning profiles in chat.
+
+This repository does not yet contain a configured signing/upload pipeline. The current developer workflow is iPad-only, so signing cannot be completed locally with Xcode on the iPad. A trusted Mac/Xcode build host or a properly secured CI signing workflow is still needed. Until that is configured and a signed artifact is produced, physical iPad acceptance is blocked. Never commit signing assets or secrets to the repository.
