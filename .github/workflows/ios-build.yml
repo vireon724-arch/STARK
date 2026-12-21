@@ -43,7 +43,7 @@ jobs:
 
       - name: Run private host file permission tests
         run: |
-          PYTHONPATH="STARK_mobile_foundation/brain" \\
+          PYTHONPATH="STARK_mobile_foundation/brain" \
             "$RUNNER_TEMP/stark-python/bin/python" -m unittest -v test_host_file_security
 
       - name: Run macOS host login-Keychain acceptance test in isolated CI keychain
