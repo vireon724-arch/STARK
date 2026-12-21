@@ -52,3 +52,8 @@ Any future pairing-admin transport must be integrated inside the same trusted ho
 ## Current implementation and acceptance boundary
 
 The SQLite authority, owner-authenticated admin API, native iPad pairing UI, production AES-256-GCM provider with macOS Keychain/Windows Credential Manager adapters, ticket-bound enrollment/redemption transport, mobile-session Gateway, revocation, and host composition wrapper are implemented. Exact-head automated iOS/macOS/Windows CI passed. The wrapper is opt-in and defaults to loopback; remote binding requires explicit opt-in, TLS, and an exact Origin allowlist. The host wrapper has not yet been accepted in the user's actual installation, and the target iPad has not yet completed physical pairing, offline inference, reconnect, memory, thermal, or battery acceptance. Do not enable a public Gateway listener or claim production deployment until those remaining gates pass.
+
+
+## Exact-head CI update — 21 Dec 2026
+
+The latest source commit `99b551b90b1624063b26453687f4756087ebfe5e` passed PR iOS workflow #50774173435, including the iOS device Debug and Release builds, iPadOS Keychain simulator tests, pairing/client regression tests, and unsigned artifact upload. The macOS host Keychain job passed in the same workflow, and Windows host workflow #50774173224 passed. The separate push-triggered run #50774166227 was intentionally cancelled by the workflow's stale-run guard while the same branch's PR run was active; the PR run completed green. This does not validate a real host deployment or physical iPad behavior. Remote Gateway remains loopback-only by default and is not approved for remote deployment pending certificate/hostname, firewall, and deployment-specific security review.
