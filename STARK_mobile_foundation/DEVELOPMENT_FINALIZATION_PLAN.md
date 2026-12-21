@@ -168,3 +168,14 @@ This checkpoint supersedes earlier CI checkpoints above. Automated CI is green o
 - [ ] A signed installable IPA, Apple signing/provisioning, distribution, App Store metadata, and release review are not provided by the current unsigned CI pipeline.
 
 PR #2 remains open and unmerged, based on stark/reliability-v0.2-test. No merge or main-branch change was performed. These automated CI results do not constitute physical-device acceptance or production/release approval.
+
+
+## Privacy manifest source inventory — 21 Dec 2026
+
+- [x] The app's Swift sources were inventoried for Required Reason API usage. `BrainConnection.swift` uses `UserDefaults.standard` only for the app-private generated mobile device identifier; the declared `NSPrivacyAccessedAPICategoryUserDefaults` / `CA92.1` reason matches Apple's app-only defaults reason.
+- [x] `LocalBrainRuntime.swift` and `LocalChatHistoryStore.swift` read app-container file metadata/size using `FileManager` file attributes. The declared `NSPrivacyAccessedAPICategoryFileTimestamp` / `C617.1` reason covers metadata access inside the app container.
+- [x] No additional Required Reason API categories were found in the inspected app Swift sources. The current app manifest's two categories/reasons match the app-source inventory and are bundled/validated by CI.
+- [ ] The resolved third-party Swift package and any embedded XCFramework privacy manifests still need inspection from the completed Xcode package-resolution output before App Store submission. Do not infer SDK privacy declarations solely from app-source inventory.
+- [ ] Re-run the final app-bundle privacy validation after any dependency or source change and complete App Store privacy disclosures separately.
+
+Apple references: Required Reason API categories/reasons and their allowed uses are defined in Apple's [NSPrivacyAccessedAPIType](https://developer.apple.com/documentation/bundleresources/app-privacy-configuration/nsprivacyaccessedapitypes/nsprivacyaccessedapitype) and [NSPrivacyAccessedAPITypeReasons](https://developer.apple.com/documentation/bundleresources/app-privacy-configuration/nsprivacyaccessedapitypes/nsprivacyaccessedapitypereasons) documentation. Apple requires each executable/SDK that uses a required-reason API to declare its own usage in a valid privacy manifest.
