@@ -20,7 +20,7 @@ Review basis: source-level review of the iPad Local Brain, Keychain credential s
 
 ## Findings and release blockers
 
-1. **Host and OS-keystore acceptance remains pending.** The production AEAD and platform adapters are implemented, but real macOS Keychain and Windows Credential Manager behavior, access prompts, restart persistence, key rotation, rollback, and retirement have not yet been tested on actual host installations.
+1. **CI host-keystore acceptance passed; deployment acceptance remains pending.** The exact PR head passed the isolated macOS login-Keychain acceptance test and Windows Credential Manager persistence/rotation/retirement suite in GitHub Actions. This verifies the CI runner environments, not the user's eventual host installation, account permissions, startup configuration, backup/recovery, or operational access prompts.
 2. **The STARK host wrapper is opt-in.** The stock Freefall `serve` command is unchanged. The new `stark_pairing_host_cli.py` entry point must be validated against the pinned Freefall runtime and intended host configuration before deployment.
 3. **Remote Gateway is not approved for deployment.** The wrapper defaults to loopback. Do not use `--allow-remote` until certificate/hostname validation, exact Origin allowlist, firewall/network boundary, certificate lifecycle, rate limits, audit retention, and deployment-specific threat review are confirmed.
 4. **Audit storage and operational recovery need deployment review.** The audit file is private and rotated, but retention, backup, disk-full behavior, host restore, and incident response must be reviewed for the actual installation.
@@ -28,13 +28,13 @@ Review basis: source-level review of the iPad Local Brain, Keychain credential s
 6. **Model provenance is integrity-pinned, not publisher-signed.** SHA-256 detects altered downloads relative to the pinned value but does not independently establish publisher identity.
 7. **No physical iPad measurements or acceptance.** Memory pressure, thermal behavior, battery use, offline inference, Keychain behavior, pairing/revocation, background/foreground reconnect, and repeated load/unload still require the actual iPad A16.
 8. **No signed distribution artifact.** CI signing-disabled builds are not an installable IPA. App Store distribution requires eligible developer enrollment, signing, and release review.
-9. **Automated verification for the latest implementation is pending.** The initial AEAD CI attempt exposed PEP 668 restrictions; the workflow was moved to an isolated virtual environment. New pairing/admin/enrollment/key-rotation/reconnect tests and the iOS Debug/Release build must pass on the exact latest PR head before source-level acceptance.
+9. **Exact-head automated CI is green; physical and deployment acceptance remain open.** Commit a04b990534654e0e015e1f4fa1702755ef31df4a passed iOS run #50772056281 (including pairing/admin/enrollment, transport/lifecycle, Keychain simulator tests, and iOS device Debug/Release builds), macOS host acceptance, and Windows host acceptance run #50772062627. This does not replace physical iPad testing or validation of the user's deployed host.
 
 ## Pairing concurrency and transaction review
 
 The persistent authority consumes a mobile challenge, decrypts the credential, checks revocation, and verifies the HMAC proof inside one `BEGIN IMMEDIATE` transaction. Verification is serialized against revocation. Owner-admin challenges are also stored by hash and consumed transactionally; wrong action/resource attempts burn the nonce. Credential redemption checks the expected device ID before consuming the ticket.
 
-Tests cover concurrent mobile proof verification, wrong-session binding, owner challenge replay and action/resource binding, enrollment redemption/replay, revocation, AEAD tampering, key rotation and rollback, and remote plaintext rejection. These tests still require the latest exact-head CI result.
+Tests cover concurrent mobile proof verification, wrong-session binding, owner challenge replay and action/resource binding, enrollment redemption/replay, revocation, AEAD tampering, key rotation and rollback, and remote plaintext rejection. The exact-head automated CI run passed these regression suites; physical-device and deployment tests remain open.
 
 ## Required release decision
 
