@@ -37,6 +37,7 @@ This document is the acceptance ledger for the agreed iPad-first final developme
 - [ ] Performance review for memory pressure, responsiveness, storage, and thermal behavior.
 - [x] CI automated regression workflow across Python gateway/authentication and Swift client code. Current PR-head runs #50650538090 (push) and #50650544355 (PR) passed restricted mobile authentication, endpoint validation, host/client HMAC compatibility, owner-proof compatibility, Keychain credential tests, transport and lifecycle tests, localhost WebSocket smoke test, local chat storage/recovery/default-deny permission tests, iOS package resolution, unsigned Debug/Release device builds, and artifact upload on `7f9dcf547d22f8f914e516f169a7dad3b08f67a2`. This is not the final consolidated regression pass because native pairing integration, device acceptance, and other release blockers remain.
 - [ ] Physical iPad acceptance pass; simulator/CI results are not substitutes for device measurements.
+- [ ] Add the production AppIcon asset catalog and complete the Apple privacy-manifest / required-reason API audit before App Store submission. The current iOS project tree has no app asset catalog or AppIcon set; do not invent privacy declarations without checking the final linked APIs and dependencies.
 
 ## Release gates and constraints
 
