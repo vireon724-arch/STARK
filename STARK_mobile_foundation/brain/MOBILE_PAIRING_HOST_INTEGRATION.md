@@ -1,6 +1,6 @@
-# STARK mobile pairing — host integration contract
+# STARK mobile pairing — host integration and security contract
 
-Status: design contract only. This document does not expose a listener or claim that pairing is deployable.
+Status: implementation present and exact-head automated CI passed on source commit a04b990534654e0e015e1f4fa1702755ef31df4a (iOS, macOS host, and Windows host workflows). The explicit opt-in host wrapper and native iPad administration/enrollment UI are implemented. This document remains the security and deployment acceptance contract; CI success does not mean a user host is deployed or physical iPad acceptance is complete.
 
 ## Required actors
 
@@ -49,6 +49,6 @@ Any future pairing-admin transport must be integrated inside the same trusted ho
 - Fresh challenge, replay denial, session binding, revocation during an active session, and reconnect denial.
 - Negative tests proving the public listener remains unavailable when the authority or production AEAD provider is missing.
 
-## Current boundary
+## Current implementation and acceptance boundary
 
-The SQLite authority and HMAC session-authentication building blocks exist. The owner-authenticated host admin API, native iPad pairing UI, production AEAD/key-management provider, credential redemption transport, and end-to-end deployment are not yet integrated. Do not enable a public Gateway listener until those gates pass.
+The SQLite authority, owner-authenticated admin API, native iPad pairing UI, production AES-256-GCM provider with macOS Keychain/Windows Credential Manager adapters, ticket-bound enrollment/redemption transport, mobile-session Gateway, revocation, and host composition wrapper are implemented. Exact-head automated iOS/macOS/Windows CI passed. The wrapper is opt-in and defaults to loopback; remote binding requires explicit opt-in, TLS, and an exact Origin allowlist. The host wrapper has not yet been accepted in the user's actual installation, and the target iPad has not yet completed physical pairing, offline inference, reconnect, memory, thermal, or battery acceptance. Do not enable a public Gateway listener or claim production deployment until those remaining gates pass.
