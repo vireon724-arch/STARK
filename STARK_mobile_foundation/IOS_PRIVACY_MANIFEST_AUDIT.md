@@ -33,7 +33,7 @@ A basic strings scan of the embedded binary did not find the app's specific `Use
 - Dependency identity/version/revision: **captured and locked**.
 - Upstream source-tree manifest inventory: **no manifest found**.
 - Embedded framework manifest: **no manifest found**.
-- Third-party binary required-reason API assessment: **not conclusively closed**. The upstream binary-only XCFramework limits source-level inspection; a strings scan is not sufficient to certify the binary's complete API usage. Do not invent an app-level declaration on behalf of the third-party framework. If Apple or the SDK publisher confirms that this framework uses required-reason APIs, obtain a corrected framework distribution with its own valid manifest before release.
+- Third-party binary required-reason API assessment: **targeted source and Debug/Release binary inspection found no direct imports of Apple's listed FileTimestamp APIs and no matching Foundation file-metadata selectors**. The SDK is not named on Apple's mandatory SDK list. This is a provisional pass for the inspected build, not a complete runtime certification; the signed archive privacy report remains outstanding. Do not add an empty or speculative framework manifest.
 
 ## Targeted exact-tag source review — 21 Dec 2026
 
@@ -82,4 +82,4 @@ References:
 - If it does, obtain an upstream-corrected XCFramework containing its own valid manifest (and required signature if applicable), then rebuild and inspect the embedded framework bundle.
 - If it does not, retain the vendor/source evidence and repeat the archive privacy report on the signed release archive.
 
-**Current disposition: conditional / not release-cleared.** Do not add an empty or speculative framework manifest merely to make the bundle appear complete; Apple advises that a framework which does not require a manifest should not receive an empty one. The exact binary's behavior remains the unresolved evidence item.
+**Current disposition: provisional source/binary audit pass for the inspected llama.cpp b13368 build; final release privacy acceptance remains pending the signed archive privacy report.** No framework manifest was added because the targeted exact-tag source review and both embedded Mach-O binary scans did not identify a direct required-reason API use. Do not add an empty or speculative framework manifest merely to make the bundle appear complete.
