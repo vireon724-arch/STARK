@@ -204,6 +204,21 @@ class MobileGatewayTests(unittest.IsolatedAsyncioTestCase):
         await router(mobile_ws)
         self.assertEqual(mobile_ws.close_info[0], 1008)
 
+    async def test_router_does_not_apply_mobile_limits_to_desktop_sessions(self):
+        calls = []
+
+        async def desktop(ws):
+            calls.append(ws)
+
+        hub = SimpleNamespace(websocket=desktop)
+        router = __import__("mobile_gateway").make_websocket_router(hub)
+        for _ in range(40):
+            ws = FakeWebSocket([])
+            ws.request.path = "/v1/session"
+            await router(ws)
+            self.assertIsNone(ws.close_info)
+        self.assertEqual(len(calls), 40)
+
     async def test_router_rate_limits_repeated_connections_per_ip(self):
         hub = SimpleNamespace(websocket=lambda ws: None)
         router = __import__("mobile_gateway").make_websocket_router(hub)
