@@ -75,6 +75,15 @@ jobs:
         with:
           submodules: true
 
+      - name: Generate and validate the STARK iOS AppIcon
+        run: |
+          set -euo pipefail
+          ICON_PATH="STARK_mobile_foundation/mobile/ios/STARK/Sources/Assets.xcassets/AppIcon.appiconset/AppIcon.png"
+          swift STARK_mobile_foundation/mobile/ios/scripts/render_app_icon.swift "$ICON_PATH"
+          sips -g pixelWidth -g pixelHeight "$ICON_PATH"
+          test "$(sips -g pixelWidth "$ICON_PATH" | awk '/pixelWidth/ {print $2}')" = "1024"
+          test "$(sips -g pixelHeight "$ICON_PATH" | awk '/pixelHeight/ {print $2}')" = "1024"
+
       - name: Run BrainEndpoint validation tests
         run: |
           swiftc \
