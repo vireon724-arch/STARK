@@ -48,3 +48,14 @@ Do not call STARK production-ready or enable remote Gateway deployment until the
 - Push iOS run #50774166227 was intentionally cancelled by `cancel-stale` when the PR run for the same branch/commit was active. The PR run completed successfully; this is not an iOS compile failure.
 - The latest source also tightens remote Origin validation to exact HTTPS origins, rejecting plaintext, wildcard, path, credential, and query-bearing entries.
 - Remaining blockers: physical iPad acceptance, actual host deployment validation, remote WSS certificate/hostname/firewall review, signed distribution, and release review.
+
+
+## Exact-head CI and host-storage boundary — 21 Dec 2026
+
+- Commit `bb41934df3bcac621bd97bbf7f44727d6fdb1514` passed iOS workflow #50777263413. The iOS job passed all Swift/Python regression steps, iPadOS Keychain simulator tests, device Debug and Release builds, and unsigned artifact upload; the macOS host job passed compilation and isolated login-Keychain acceptance.
+- The same exact commit passed Windows host workflow #50777263520, including the Windows Credential Manager suite and full host/pairing Python tests.
+- POSIX host state handling checks user ownership and writable ancestors, sets the pairing state directory to mode 0700, and sets the SQLite database, lock, and audit file to mode 0600. This is code-level hardening, not a substitute for checking the deployed filesystem and backup configuration.
+- **Windows state-directory ACL acceptance is still a deployment/security gate.** The Windows workflow verifies Credential Manager and pairing behavior, but the current host wrapper does not perform a dedicated DACL audit for the state directory, database, lock, audit file, or TLS private-key file. Do not interpret the Windows keystore CI pass as proof that every deployed file ACL is private.
+- TLS private-key file ACL/permission validation and operational certificate lifecycle review remain open. Keep remote WSS disabled; loopback remains the safe default.
+- The uploaded `stark-unsigned-ios-builds` artifact is 10,298,321 bytes and is unsigned. It is not an installable IPA.
+- Physical iPad A16 acceptance, actual host installation, remote deployment review, signing/distribution, and release review remain blockers. PR #2 is open/unmerged and `main` is unchanged.
