@@ -41,6 +41,11 @@ jobs:
         run: |
           "$RUNNER_TEMP/stark-python/bin/python" -m compileall -q STARK_mobile_foundation/brain
 
+      - name: Run private host file permission tests
+        run: |
+          PYTHONPATH="STARK_mobile_foundation/brain" \\
+            "$RUNNER_TEMP/stark-python/bin/python" -m unittest -v test_host_file_security
+
       - name: Run macOS host login-Keychain acceptance test in isolated CI keychain
         run: |
           set -euo pipefail
