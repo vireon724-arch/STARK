@@ -39,3 +39,12 @@ Tests cover concurrent mobile proof verification, wrong-session binding, owner c
 ## Required release decision
 
 Do not call STARK production-ready or enable remote Gateway deployment until the latest CI passes, supported host OS keystore behavior is verified, the host wrapper is validated, the actual WSS deployment is reviewed, and physical iPad acceptance is complete. The safe default remains loopback-only Gateway access, text-only dry-run sessions, and disabled tool execution.
+
+
+## Latest exact-head verification — 21 Dec 2026
+
+- Commit `99b551b90b1624063b26453687f4756087ebfe5e` passed PR iOS workflow #50774173435, including all Swift/Python compatibility and pairing tests, iPadOS Keychain simulator tests, unsigned iOS device Debug and Release builds, and artifact upload.
+- The same exact-head run passed macOS host Keychain acceptance; Windows host workflow #50774173224 also passed.
+- Push iOS run #50774166227 was intentionally cancelled by `cancel-stale` when the PR run for the same branch/commit was active. The PR run completed successfully; this is not an iOS compile failure.
+- The latest source also tightens remote Origin validation to exact HTTPS origins, rejecting plaintext, wildcard, path, credential, and query-bearing entries.
+- Remaining blockers: physical iPad acceptance, actual host deployment validation, remote WSS certificate/hostname/firewall review, signed distribution, and release review.
