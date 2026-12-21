@@ -70,10 +70,11 @@ def secure_private_path(path: str | os.PathLike[str], *, directory: bool = False
         str(target),
         win32security.SE_FILE_OBJECT,
         (
-            win32security.DACL_SECURITY_INFORMATION
+            win32security.OWNER_SECURITY_INFORMATION
+            | win32security.DACL_SECURITY_INFORMATION
             | win32security.PROTECTED_DACL_SECURITY_INFORMATION
         ),
-        None,
+        user_sid,
         None,
         dacl,
         None,
