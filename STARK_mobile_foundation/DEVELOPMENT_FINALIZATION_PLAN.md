@@ -94,3 +94,15 @@ The five requested workstreams have implementation code in place, but they are n
 - [ ] Physical iPad A16 acceptance remains required for offline inference, memory/thermal/battery behavior, Keychain, pairing/redemption/revocation, and background/foreground reconnect.
 
 The exact-head automated CI gate is now green. This does not make the app production-ready, create a signed IPA, authorize remote Gateway deployment, or authorize merging PR #2. main remains untouched.
+
+
+## Latest exact-head CI checkpoint — 21 Dec 2026 (commit 99b551b90b1624063b26453687f4756087ebfe5e)
+
+- [x] The PR-triggered iOS workflow run #50774173435 completed successfully. It passed BrainEndpoint validation, mobile HMAC compatibility, owner-proof compatibility, pairing administration/enrollment client tests, BrainConnection transport/lifecycle tests, localhost WebSocket smoke test, local storage/permission tests, iOS package resolution, iPadOS Keychain simulator tests, unsigned iOS device Debug build, unsigned iOS device Release build, and unsigned build artifact upload.
+- [x] The same exact-head PR run passed the macOS host login-Keychain acceptance job.
+- [x] Windows host workflow run #50774173224 passed on the same exact source commit.
+- [x] Push-triggered iOS run #50774166227 was cancelled by the workflow's `cancel-stale` job because the PR-triggered run for the same branch/commit was active. This was intentional duplicate-run cancellation, not a build failure. The PR run completed green.
+- [ ] Actual host deployment/configuration validation, remote WSS deployment review, and physical iPad A16 acceptance remain open.
+- [ ] Signed distribution and App Store release preparation remain open.
+
+No merge was performed and `main` remains untouched. CI outputs are unsigned and do not constitute an installable IPA.
