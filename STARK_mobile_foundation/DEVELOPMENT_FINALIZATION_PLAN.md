@@ -179,3 +179,20 @@ PR #2 remains open and unmerged, based on stark/reliability-v0.2-test. No merge 
 - [ ] Re-run the final app-bundle privacy validation after any dependency or source change and complete App Store privacy disclosures separately.
 
 Apple references: Required Reason API categories/reasons and their allowed uses are defined in Apple's [NSPrivacyAccessedAPIType](https://developer.apple.com/documentation/bundleresources/app-privacy-configuration/nsprivacyaccessedapitypes/nsprivacyaccessedapitype) and [NSPrivacyAccessedAPITypeReasons](https://developer.apple.com/documentation/bundleresources/app-privacy-configuration/nsprivacyaccessedapitypes/nsprivacyaccessedapitypereasons) documentation. Apple requires each executable/SDK that uses a required-reason API to declare its own usage in a valid privacy manifest.
+
+
+## Latest exact-head checkpoint — 21 Dec 2026 (AppIcon + dependency lock)
+
+- [x] Added a generated 1024×1024 AppIcon asset set and configured the Xcode target to use `AppIcon` in Debug and Release.
+- [x] Exact-head iOS workflow #50816159216 passed AppIcon generation, Swift/Python tests, iPadOS Keychain simulator tests, iOS device Debug/Release builds, app privacy-manifest validation, and unsigned artifact upload.
+- [x] Downloaded and inspected the exact-head artifact: both Debug and Release app bundles contain the app privacy manifest and compiled AppIcon entries; both embed `llama.framework`.
+- [x] CI logs identify the resolved `llama.swift` version as 3.2.0. The exact tag revision `9861a4eff0d3f492f878139312c1fbc2fc68678b` is now recorded in the Xcode workspace `Package.resolved` file.
+- [x] Added an iOS CI assertion to reject an unexpected `llama.swift` package version/revision.
+- [x] Updated iOS setup documentation and recorded the dependency privacy-manifest findings in `IOS_PRIVACY_MANIFEST_AUDIT.md`.
+- [ ] Third-party binary privacy assessment is not conclusively closed: the pinned llama.cpp source tree and embedded framework have no `PrivacyInfo.xcprivacy`; a basic binary strings scan is not a complete API-use proof. Obtain vendor/Apple confirmation or a framework distribution with a valid manifest if required.
+- [ ] Physical iPad A16 acceptance remains open. CI/simulator checks cannot prove offline inference, download recovery, thermal/memory/battery performance, or real-device pairing/reconnect.
+- [ ] Apple signing/provisioning and a signed installable IPA remain open. Current CI outputs are unsigned; the iPad-only development setup has no local Xcode signing host.
+- [ ] Actual user-controlled host deployment and deployment-specific security acceptance remain open. macOS and Windows CI acceptance passed, but that does not verify a deployed host or remote WSS configuration.
+- [ ] Re-run iOS and Windows CI on the latest PR head after the dependency-lock and CI guard changes.
+
+PR #2 remains open and unmerged. No change to `main`, no public/LAN Gateway enablement, and no release-readiness claim is made.
