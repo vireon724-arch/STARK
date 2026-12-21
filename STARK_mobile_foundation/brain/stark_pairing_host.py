@@ -25,6 +25,7 @@ from mobile_pairing_enrollment import MobilePairingEnrollmentGateway
 from mobile_session_authorizer import MobileSessionAuthorizer
 from owner_pairing_admin import OwnerPairingAdmin
 from persistent_mobile_pairing import PersistentMobilePairingAuthority
+from host_file_security import secure_private_path
 
 _STARK_ORIGIN = "https://stark.local"
 
@@ -42,6 +43,8 @@ def _ensure_private_state_directory(path: Path) -> None:
     except ValueError as exc:
         raise PermissionError("invalid pairing state directory") from exc
 
+    if os.name == "nt":
+        secure_private_path(resolved, directory=True)
     if os.name == "posix":
         current = resolved
         while current != home:
@@ -74,6 +77,7 @@ class PairingDatabaseLock:
             flags |= os.O_NOFOLLOW
         fd = os.open(self.path, flags, 0o600)
         try:
+            secure_private_path(self.path)
             if os.name == "posix":
                 import fcntl
                 fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -135,6 +139,7 @@ class OwnerAdminAuditLog:
                 flags |= os.O_NOFOLLOW
             fd = os.open(self.path, flags, 0o600)
             try:
+                secure_private_path(self.path)
                 if os.name == "posix":
                     os.fchmod(fd, 0o600)
                 remaining = memoryview(record.encode("utf-8"))
@@ -195,6 +200,7 @@ def build_pairing_components(
 
 def make_server_ssl_context(certfile: str, keyfile: str) -> ssl.SSLContext:
     """Create a TLS 1.2+ server context; normal client cert validation remains required."""
+    secure_private_path(keyfile)
     context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     context.minimum_version = ssl.TLSVersion.TLSv1_2
     context.options |= ssl.OP_NO_COMPRESSION
