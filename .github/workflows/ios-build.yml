@@ -243,6 +243,13 @@ jobs:
             /usr/libexec/PlistBuddy -c 'Print :NSPrivacyAccessedAPITypes:1:NSPrivacyAccessedAPITypeReasons:0' "$APP/PrivacyInfo.xcprivacy" | grep -Fx 'CA92.1'
           done
 
+      - name: Audit embedded llama framework privacy API symbols
+        run: |
+          set -euo pipefail
+          for CONFIG in Debug Release; do
+            APP="$RUNNER_TEMP/STARKDerivedData/Build/Products/${CONFIG}-iphoneos/STARK.app"
+            bash STARK_mobile_foundation/mobile/ios/scripts/audit_llama_framework_privacy.sh "$APP"
+          done
       - name: Upload unsigned iOS build products for inspection
         uses: actions/upload-artifact@v4
         with:
