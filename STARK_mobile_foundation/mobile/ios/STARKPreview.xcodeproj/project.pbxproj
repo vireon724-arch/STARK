@@ -19,6 +19,24 @@
 		B0000000000000000000000F /* STARKApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0000000000000000000000F /* STARKApp.swift */; };
 		B00000000000000000000010 /* ToolPermissionBroker.swift in Sources */ = {isa = PBXBuildFile; fileRef = F00000000000000000000010 /* ToolPermissionBroker.swift */; };
 		B00000000000000000000011 /* ToolPermissionsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F00000000000000000000011 /* ToolPermissionsView.swift */; };
+		FF00000000000000000000001 /* BrainConnection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BrainConnection.swift; sourceTree = "<group>"; };
+		FF00000000000000000000002 /* BrainConnectionLifecycle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BrainConnectionLifecycle.swift; sourceTree = "<group>"; };
+		FF00000000000000000000003 /* BrainDeviceCredentialStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BrainDeviceCredentialStore.swift; sourceTree = "<group>"; };
+		FF00000000000000000000004 /* BrainEndpoint.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BrainEndpoint.swift; sourceTree = "<group>"; };
+		FF00000000000000000000005 /* BrainMobileAuth.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BrainMobileAuth.swift; sourceTree = "<group>"; };
+		FF00000000000000000000006 /* BrainOwnerProof.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BrainOwnerProof.swift; sourceTree = "<group>"; };
+		FF00000000000000000000007 /* BrainOwnerTokenStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BrainOwnerTokenStore.swift; sourceTree = "<group>"; };
+		FF00000000000000000000008 /* BrainSocket.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BrainSocket.swift; sourceTree = "<group>"; };
+		FF00000000000000000000009 /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
+		FF0000000000000000000000A /* LocalChatHistoryStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalChatHistoryStore.swift; sourceTree = "<group>"; };
+		FF0000000000000000000000B /* PairingAdminClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PairingAdminClient.swift; sourceTree = "<group>"; };
+		FF0000000000000000000000C /* PairingAdminView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PairingAdminView.swift; sourceTree = "<group>"; };
+		FF0000000000000000000000D /* PairingEnrollmentClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PairingEnrollmentClient.swift; sourceTree = "<group>"; };
+		FF0000000000000000000000E /* RemoteBrainView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RemoteBrainView.swift; sourceTree = "<group>"; };
+		FF0000000000000000000000F /* STARKApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = STARKApp.swift; sourceTree = "<group>"; };
+		FF00000000000000000000010 /* ToolPermissionBroker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ToolPermissionBroker.swift; sourceTree = "<group>"; };
+		FF00000000000000000000011 /* ToolPermissionsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ToolPermissionsView.swift; sourceTree = "<group>"; };
+
   B00000000000000000000062 = {isa = PBXBuildFile; fileRef = F00000000000000000000062; };
   B00000000000000000000061 = {isa = PBXBuildFile; fileRef = F00000000000000000000061; };
   F00000000000000000000062 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PreviewLocalBrainService.swift; sourceTree = "<group>"; };
