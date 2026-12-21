@@ -129,3 +129,14 @@ PR #2 remains open and unmerged; `main` remains untouched. Green CI is not physi
 - [x] In iOS workflow #50782135546, the macOS host job passed compilation, POSIX private-file permission tests, and isolated login-Keychain acceptance.
 - [ ] The iOS build job in #50782135546 is still running its iPadOS Keychain simulator test and device Debug/Release builds; do not mark those checks complete until the run concludes.
 - [ ] Physical iPad A16 acceptance and actual user-host installation/configuration remain required. CI does not certify the user's deployed filesystem, Windows profile ACL inheritance, backup policy, or certificate lifecycle.
+
+
+## Latest exact-head CI and host hardening checkpoint — 21 Dec 2026 (commit ea784999b0e7901f1089d01a96e9b5948e3f2f43)
+
+- [x] iOS workflow #50782596641 passed on exact head `ea784999b0e7901f1089d01a96e9b5948e3f2f43`: all Swift/Python compatibility, pairing administration/enrollment, transport/lifecycle, local storage/permission, iPadOS Keychain simulator tests, iOS device Debug and Release builds, and unsigned artifact upload.
+- [x] Windows workflow #50782596714 passed on the same exact head, including compilation, Windows Credential Manager acceptance, and the full STARK host/pairing suite.
+- [x] Host filesystem hardening now applies protected Windows DACLs to the private state directory and sensitive files, and POSIX ownership/mode enforcement to host state paths. Exact-head macOS POSIX permission and isolated login-Keychain tests passed.
+- [ ] Physical iPad A16 acceptance remains open: model download/resume, offline inference, real pairing/approval/redemption/revocation, reconnect/background/foreground, memory, thermal, and battery.
+- [ ] Actual user-host installation/configuration, deployment-specific WSS certificate/hostname/firewall review, signing, and distribution remain open. CI artifacts are unsigned and are not an installable IPA.
+
+PR #2 remains open and unmerged; `main` is untouched. Google account login is intentionally out of scope; STARK's current secure device pairing is a separate authentication mechanism.
