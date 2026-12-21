@@ -1,0 +1,89 @@
+"""Fail-closed private file and directory ACL helpers for the STARK host."""
+from __future__ import annotations
+
+import os
+from pathlib import Path
+
+
+def secure_private_path(path: str | os.PathLike[str], *, directory: bool = False) -> None:
+    """Apply a protected Windows DACL to a private host path.
+
+    Only the current user, LocalSystem, and local Administrators receive access.
+    Directory ACEs are inherited by files created below the state directory.
+    On non-Windows systems the caller's POSIX mode/ownership policy remains
+    authoritative and this helper is a no-op.
+    """
+    if os.name != "nt":
+        return
+
+    target = Path(path)
+    if target.is_symlink() or not target.exists():
+        raise PermissionError("private host path must exist and must not be a symlink")
+
+    try:
+        import win32api
+        import win32con
+        import win32security
+    except ImportError as exc:
+        raise RuntimeError("pywin32 is required to secure STARK host file ACLs") from exc
+
+    token = win32security.OpenProcessToken(
+        win32api.GetCurrentProcess(), win32con.TOKEN_QUERY
+    )
+    try:
+        user_sid = win32security.GetTokenInformation(
+            token, win32security.TokenUser
+        )[0]
+    finally:
+        win32api.CloseHandle(token)
+
+    system_sid = win32security.ConvertStringSidToSid("S-1-5-18")
+    administrators_sid = win32security.ConvertStringSidToSid("S-1-5-32-544")
+    allowed_sids = (user_sid, system_sid, administrators_sid)
+
+    dacl = win32security.ACL()
+    inheritance = 0
+    if directory:
+        inheritance = (
+            win32security.CONTAINER_INHERIT_ACE
+            | win32security.OBJECT_INHERIT_ACE
+        )
+    for sid in allowed_sids:
+        dacl.AddAccessAllowedAceEx(
+            win32security.ACL_REVISION,
+            inheritance,
+            win32con.FILE_ALL_ACCESS,
+            sid,
+        )
+
+    win32security.SetNamedSecurityInfo(
+        str(target),
+        win32security.SE_FILE_OBJECT,
+        (
+            win32security.DACL_SECURITY_INFORMATION
+            | win32security.PROTECTED_DACL_SECURITY_INFORMATION
+        ),
+        None,
+        None,
+        dacl,
+        None,
+    )
+
+    # Read back the descriptor: fail closed if the protected DACL did not
+    # persist or if an unexpected principal is present.
+    descriptor = win32security.GetFileSecurity(
+        str(target), win32security.DACL_SECURITY_INFORMATION
+    )
+    control, _ = descriptor.GetSecurityDescriptorControl()
+    if not control & win32security.SE_DACL_PROTECTED:
+        raise PermissionError("STARK host path DACL is not protected")
+
+    actual_dacl = descriptor.GetSecurityDescriptorDacl()
+    if actual_dacl is None:
+        raise PermissionError("STARK host path has no DACL")
+    for index in range(actual_dacl.GetAceCount()):
+        ace = actual_dacl.GetAce(index)
+        if len(ace) != 4 or ace[0] != win32security.ACCESS_ALLOWED_ACE_TYPE:
+            raise PermissionError("STARK host path contains an unsupported ACL entry")
+        if ace[3] not in allowed_sids:
+            raise PermissionError("STARK host path grants access to an unexpected principal")
