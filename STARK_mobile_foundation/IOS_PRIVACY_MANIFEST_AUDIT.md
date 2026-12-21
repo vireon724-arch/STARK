@@ -48,6 +48,16 @@ Exact source references:
 - https://github.com/ggml-org/llama.cpp/blob/7b923e60af99239b876f33c192b736623ab573cf/src/llama-mmap.cpp#L419-L437
 - https://github.com/ggml-org/llama.cpp/blob/7b923e60af99239b876f33c192b736623ab573cf/ggml/src/ggml-metal/ggml-metal-device.m#L414-L449
 - Apple FileTimestamp required-reason API list: https://developer.apple.com/documentation/bundleresources/app-privacy-configuration/nsprivacyaccessedapitypes/nsprivacyaccessedapitype
+## CI artifact binary inspection — run #731
+
+The unsigned iOS artifact from [run #50824658721](https://github.com/vireon724-arch/STARK/actions/runs/50824658721) was downloaded and inspected locally. Artifact ZIP SHA-256: `773e1d0aa79af67c3beb0ce9b0a264c89a9ec4e5941a4c1cfabb2676af5a2717`.
+
+- Debug and Release embedded `llama.framework/llama` binaries have identical SHA-256: `3b70fd6d0b4058ced1748dbe0b09292dbc985aa331c351fa2f4bb4df2e40af03`.
+- Mach-O symbol and bind-table scans found no direct imports for `stat`, `fstat`, `lstat`, `getattrlist`, `getattrlistbulk`, `fgetattrlist`, or `getattrlistat`.
+- The Objective-C selector scan found no `attributesOfItemAtPath:error:`, file modification/creation date selectors, or related date-key strings in the embedded framework executable.
+- The framework links Foundation, Metal, Accelerate, libc++, libSystem, CoreFoundation, and libobjc. No network framework is listed among its direct dynamic-library dependencies.
+
+These are static binary observations, not a proof of every runtime behavior or of every possible indirect OS call. They provide stronger evidence than the earlier strings-only scan but do not replace the signed-archive privacy report.
 ## Release boundary
 
 The CI build is unsigned. This audit does not establish signing, installability, physical iPad acceptance, host deployment acceptance, or App Store readiness.
