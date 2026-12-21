@@ -196,3 +196,16 @@ Apple references: Required Reason API categories/reasons and their allowed uses 
 - [ ] Re-run iOS and Windows CI on the latest PR head after the dependency-lock and CI guard changes.
 
 PR #2 remains open and unmerged. No change to `main`, no public/LAN Gateway enablement, and no release-readiness claim is made.
+
+
+## Exact-head CI checkpoint — 21 Dec 2026 (PR head f0c5ad5b22032ece8942a778fd77f506d7472bf6)
+
+- [x] Workflow-dispatch iOS run [#50838612582](https://github.com/vireon724-arch/STARK/actions/runs/50838612582) completed successfully on this exact PR head. Both jobs passed: macOS host compilation, POSIX private-path tests, isolated login-Keychain acceptance, Swift endpoint/authentication/owner-proof/pairing/transport/lifecycle/local-storage tests, localhost WebSocket smoke test, iPadOS Keychain simulator tests, unsigned iOS device Debug and Release builds, app privacy-manifest validation, and the embedded llama framework symbol/selector audit.
+- [x] Windows host workflow run [#50838367096](https://github.com/vireon724-arch/STARK/actions/runs/50838367096) completed successfully on the same exact PR head, including Windows Credential Manager acceptance and the full host/pairing Python test suite.
+- [x] The iOS unsigned inspection artifact `stark-unsigned-ios-builds` was uploaded successfully (12,407,248 bytes; SHA-256 `c4fb5abc0286236c21fa5f0b7f8db93db57318934d94533ed0a8310cb0e3ac55`). It expires 28 Dec 2026 and is not a signed/installable IPA.
+- [x] The PR-triggered iOS run #50838366922 (run #737) was cancelled; it is not a build failure. The separate workflow-dispatch run above completed the same iOS workflow successfully on the exact same source head.
+- [ ] Physical iPad A16 acceptance remains open: signed installation, model download/resume and SHA-256 verification, airplane-mode inference, latency, peak memory, thermal/battery behavior, pairing/enrollment/approval/revocation, and background/foreground reconnect.
+- [ ] Apple signing/provisioning and a signed installable IPA remain open. Current artifacts are unsigned; no signing assets or secrets are committed. TestFlight or Ad Hoc distribution still requires an eligible adult-managed Apple Developer Program account and secure signing setup.
+- [ ] Actual owner-controlled host installation/configuration, deployment-specific security review, and final signed-archive privacy report remain open. Do not enable public/LAN Gateway deployment or claim release readiness before these gates pass.
+
+PR #2 remains open and unmerged, targeting `stark/reliability-v0.2-test`; `main` remains unchanged. No external AI API, cloud fallback, or new API key was added. CI success is not physical-device acceptance or release approval.
