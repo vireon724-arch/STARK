@@ -38,9 +38,7 @@ struct PairingAdminView: View {
     @State private var pairingTicket = ""
     @State private var revokeDeviceID = ""
     @State private var pendingRevocationDeviceID: String?
-    @State private var showRevokeConfirmation = false
-    @State private var showRetireKeyConfirmation = false
-    @State private var showRemoveOwnerTokenConfirmation = false
+    @State private var activeConfirmation: PairingAdminConfirmation?
     @AppStorage("com.vireonlabs.stark.previous-pairing-key-id") private var previousKeyID = ""
     @AppStorage("com.vireonlabs.stark.active-pairing-key-id") private var activeKeyID = ""
     @State private var status = "Pairing administration is available only when the host admin route is configured."
