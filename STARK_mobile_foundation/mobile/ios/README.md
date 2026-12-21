@@ -4,7 +4,7 @@ STARK's primary Brain runs inside the native iPad app process. No Python server,
 
 ## Local inference stack
 
-- Runtime: llama.cpp through the pinned llama.swift Swift package (version 3.0.0).
+- Runtime: llama.cpp through the pinned llama.swift Swift package (version 3.2.0; exact revision recorded in Package.resolved).
 - Default model: ggml-org/Qwen3-1.7B-GGUF, quantization Q4_K_M.
 - Model file: approximately 1.28 GB; downloaded on explicit user action and stored under Application Support, excluded from device backup.
 - Integrity: SHA-256 checked against the published file digest before installation.
