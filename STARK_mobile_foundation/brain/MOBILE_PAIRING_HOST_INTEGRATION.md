@@ -57,3 +57,14 @@ The SQLite authority, owner-authenticated admin API, native iPad pairing UI, pro
 ## Exact-head CI update — 21 Dec 2026
 
 The latest source commit `99b551b90b1624063b26453687f4756087ebfe5e` passed PR iOS workflow #50774173435, including the iOS device Debug and Release builds, iPadOS Keychain simulator tests, pairing/client regression tests, and unsigned artifact upload. The macOS host Keychain job passed in the same workflow, and Windows host workflow #50774173224 passed. The separate push-triggered run #50774166227 was intentionally cancelled by the workflow's stale-run guard while the same branch's PR run was active; the PR run completed green. This does not validate a real host deployment or physical iPad behavior. Remote Gateway remains loopback-only by default and is not approved for remote deployment pending certificate/hostname, firewall, and deployment-specific security review.
+
+
+## Latest exact-head CI update — 21 Dec 2026 (commit bb41934df3bcac621bd97bbf7f44727d6fdb1514)
+
+- iOS workflow #50777263413 passed on the exact commit: pairing/admin/enrollment and transport/lifecycle tests, local storage/permission tests, iPadOS Keychain simulator tests, iOS device Debug/Release builds, and unsigned artifact upload. The macOS host job also passed its isolated login-Keychain acceptance test.
+- Windows host workflow #50777263520 passed on the same commit, including Credential Manager acceptance and the full Python host/pairing suite.
+- The artifact `stark-unsigned-ios-builds` is unsigned and cannot be treated as an installable IPA.
+- Actual host deployment/configuration and state-file permissions remain to be checked on the intended host. In particular, the current Windows CI pass does not certify deployed DACLs for the state directory, SQLite database, lock, audit log, or TLS private key.
+- Physical iPad A16 pairing, redemption, revocation, offline inference, reconnect, memory/thermal/battery acceptance, signing, and distribution remain open. Remote Gateway remains loopback-only by default and is not approved for remote deployment.
+
+PR #2 remains open and unmerged; `main` remains untouched.
