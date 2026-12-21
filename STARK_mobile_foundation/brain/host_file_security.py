@@ -13,12 +13,21 @@ def secure_private_path(path: str | os.PathLike[str], *, directory: bool = False
     On non-Windows systems the caller's POSIX mode/ownership policy remains
     authoritative and this helper is a no-op.
     """
-    if os.name != "nt":
-        return
-
     target = Path(path)
     if target.is_symlink() or not target.exists():
         raise PermissionError("private host path must exist and must not be a symlink")
+
+    if os.name == "posix":
+        info = target.stat()
+        if info.st_uid != os.getuid():
+            raise PermissionError("private host path must be owned by the current user")
+        expected_mode = 0o700 if directory else 0o600
+        os.chmod(target, expected_mode)
+        if target.stat().st_mode & 0o077:
+            raise PermissionError("private host path permissions are too broad")
+        return
+    if os.name != "nt":
+        raise RuntimeError("unsupported host filesystem security platform")
 
     try:
         import win32api
