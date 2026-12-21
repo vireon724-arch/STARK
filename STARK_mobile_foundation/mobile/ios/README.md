@@ -35,7 +35,7 @@ The upstream llama.cpp XCFramework is device-only (no iOS Simulator slice). CI t
 
 ## Not production-ready yet
 
-Physical A16 performance/memory validation, on-device verification of resumable model downloads and interrupted-chat retry, accessibility review, privacy labels, final signing identity, App Store metadata, and a separately reviewed optional cloud provider are still required. No claim of production readiness should be made until those gates pass.
+**Current status (21 Dec 2026):** AppIcon generation, app privacy-manifest validation, the provisional llama framework symbol/selector audit, and exact-head iOS/macOS/Windows CI checks have passed. Native SwiftUI simulator screenshots have also been generated. Remaining release blockers are physical A16 acceptance (offline inference, download recovery, latency, memory, thermal/battery, pairing/reconnect), signing/provisioning and an installable build, actual host deployment review, signed-archive privacy report, and final accessibility/release review. STARK intentionally has no external AI API or cloud fallback. Do not describe it as production-ready until the remaining gates pass.
 
 
 ## Signing and physical iPad installation
