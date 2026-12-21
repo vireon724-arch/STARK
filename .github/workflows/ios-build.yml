@@ -191,7 +191,7 @@ jobs:
             -scheme STARKKeychainTestHost \
             -sdk iphonesimulator \
             -destination 'generic/platform=iOS Simulator' \
-            -derivedDataPath "$RUNNER_TEMP/STARKKeychainHostDerivedData" \
+            -derivedDataPath "$RUNNER_TEMP/STARKKeychainTestDerivedData" \
             CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=-
 
       - name: Run iPadOS Keychain tests on an iOS Simulator
