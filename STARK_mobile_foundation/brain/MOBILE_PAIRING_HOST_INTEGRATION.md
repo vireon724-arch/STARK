@@ -68,3 +68,14 @@ The latest source commit `99b551b90b1624063b26453687f4756087ebfe5e` passed PR iO
 - Physical iPad A16 pairing, redemption, revocation, offline inference, reconnect, memory/thermal/battery acceptance, signing, and distribution remain open. Remote Gateway remains loopback-only by default and is not approved for remote deployment.
 
 PR #2 remains open and unmerged; `main` remains untouched.
+
+
+## Exact-head host and iPad CI checkpoint — 21 Dec 2026 (commit ea784999b0e7901f1089d01a96e9b5948e3f2f43)
+
+- iOS workflow #50782596641 passed on this exact source head: pairing/admin/enrollment clients, transport/lifecycle, local storage/permission tests, iPadOS Keychain simulator tests, unsigned iOS device Debug/Release builds, and artifact upload.
+- Windows host workflow #50782596714 passed on the same source head, including the full host/pairing suite and Windows Credential Manager acceptance.
+- The macOS host job passed POSIX private-path permission tests and isolated login-Keychain acceptance.
+- Host filesystem protections are implemented for POSIX permissions and Windows protected DACLs, including state directory, database/WAL/SHM, lock, audit log/backups, and TLS private-key paths.
+- CI does not validate the user's actual host installation or physical iPad. Pairing, credential redemption/revocation, offline inference, reconnect, memory, thermal, battery, host deployment, remote TLS/firewall review, signing, and distribution remain acceptance gates.
+
+Keep the host loopback-only by default. Do not enable remote WSS or claim production deployment until the actual host and deployment are reviewed. PR #2 remains open/unmerged; `main` is untouched.
