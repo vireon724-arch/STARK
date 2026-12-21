@@ -106,3 +106,15 @@ The exact-head automated CI gate is now green. This does not make the app produc
 - [ ] Signed distribution and App Store release preparation remain open.
 
 No merge was performed and `main` remains untouched. CI outputs are unsigned and do not constitute an installable IPA.
+
+
+## Latest exact-head CI checkpoint — 21 Dec 2026 (commit bb41934df3bcac621bd97bbf7f44727d6fdb1514)
+
+- [x] iOS workflow #50777263413 completed successfully on this exact commit. Both jobs passed: macOS host module compilation and isolated login-Keychain acceptance; iOS endpoint/authentication, owner-proof, pairing admin/enrollment, BrainConnection transport/lifecycle, localhost WebSocket, local storage/permission, and iPadOS Keychain simulator tests; iOS device Debug and Release builds; unsigned build artifact upload.
+- [x] Windows host workflow #50777263520 completed successfully on the same exact commit, including Windows Credential Manager acceptance and the full Python host/pairing test suite.
+- [x] The unsigned iOS build artifact `stark-unsigned-ios-builds` was uploaded (10,298,321 bytes). It is an inspection artifact, not a signed/installable IPA.
+- [ ] Physical iPad A16 acceptance remains required: install/signing path, first model download and SHA-256 verification, fully offline inference, pairing/approval/redemption/revocation, reconnect/background/foreground, memory, thermal, and battery measurements.
+- [ ] Actual host installation/configuration and deployment-specific security review remain required. Windows CI verifies Credential Manager behavior but does not independently certify the deployed Windows state-directory/file ACLs. Remote WSS remains disabled for deployment until certificate/hostname, firewall, Origin, and operational review are complete.
+- [ ] Signing, distribution, and App Store release review remain open.
+
+PR #2 remains open and unmerged; `main` remains untouched. Green CI is not physical-device acceptance or release approval.
