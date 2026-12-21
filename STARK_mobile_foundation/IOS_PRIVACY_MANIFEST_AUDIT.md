@@ -38,3 +38,25 @@ A basic strings scan of the embedded binary did not find the app's specific `Use
 ## Release boundary
 
 The CI build is unsigned. This audit does not establish signing, installability, physical iPad acceptance, host deployment acceptance, or App Store readiness.
+
+## Apple policy cross-check — 21 Dec 2026
+
+The current Apple documentation distinguishes two cases:
+
+1. A third-party SDK must include its own manifest if it is on Apple's mandatory SDK list, or if it uses required-reason APIs, collects covered data, enables the app to collect such data, or contacts tracking domains.
+2. If a required-reason API is used by the third-party SDK, the SDK's own manifest must declare it; the containing app's manifest cannot substitute for the SDK's declaration.
+
+Apple's current mandatory SDK list does not name `llama.swift`, `llama.cpp`, or `ggml` (checked against the published list on 21 Dec 2026). Therefore, the framework's missing manifest alone does not establish a violation of the named-SDK-list rule. It also does not prove that the framework is exempt: the required-reason API and data-collection criteria still apply.
+
+References:
+- Apple, Privacy manifest files: https://developer.apple.com/documentation/bundleresources/privacy-manifest-files
+- Apple, Describing use of required reason API: https://developer.apple.com/documentation/bundleresources/describing-use-of-required-reason-api
+- Apple, Third-party SDK requirements and current mandatory SDK list: https://developer.apple.com/support/third-party-sdk-requirements/
+
+## Remaining evidence needed to close this audit
+
+- Obtain an upstream/vendor statement or a source/build-level API inventory for the exact `llama.cpp b13368` XCFramework that establishes whether it uses any required-reason API or collects covered data.
+- If it does, obtain an upstream-corrected XCFramework containing its own valid manifest (and required signature if applicable), then rebuild and inspect the embedded framework bundle.
+- If it does not, retain the vendor/source evidence and repeat the archive privacy report on the signed release archive.
+
+**Current disposition: conditional / not release-cleared.** Do not add an empty or speculative framework manifest merely to make the bundle appear complete; Apple advises that a framework which does not require a manifest should not receive an empty one. The exact binary's behavior remains the unresolved evidence item.
