@@ -184,11 +184,11 @@ jobs:
             -project STARK_mobile_foundation/mobile/ios/STARK.xcodeproj \
             -scheme STARK
 
-      - name: Build STARK simulator host for Keychain tests
+      - name: Build lightweight iOS simulator host for Keychain tests
         run: |
           xcodebuild \
-            -project STARK_mobile_foundation/mobile/ios/STARK.xcodeproj \
-            -scheme STARK \
+            -project STARK_mobile_foundation/mobile/ios/STARKKeychainTestHost.xcodeproj \
+            -scheme STARKKeychainTestHost \
             -sdk iphonesimulator \
             -destination 'generic/platform=iOS Simulator' \
             -derivedDataPath "$RUNNER_TEMP/STARKKeychainHostDerivedData" \
