@@ -178,6 +178,21 @@ jobs:
             -project STARK_mobile_foundation/mobile/ios/STARK.xcodeproj \
             -scheme STARK
 
+      - name: Verify locked llama.swift dependency revision
+        run: |
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          lock = Path("STARK_mobile_foundation/mobile/ios/STARK.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved")
+          data = json.loads(lock.read_text())
+          pins = [p for p in data.get("pins", []) if p.get("identity") == "llama.swift"]
+          assert len(pins) == 1, f"Expected one llama.swift pin, found {len(pins)}"
+          state = pins[0]["state"]
+          assert state.get("version") == "3.2.0", state
+          assert state.get("revision") == "9861a4eff0d3f492f878139312c1fbc2fc68678b", state
+          print("llama.swift 3.2.0 exact revision verified")
+          PY
+
       - name: Run iPadOS Keychain tests on an iOS Simulator
         run: |
           set -euo pipefail
