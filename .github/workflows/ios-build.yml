@@ -16,7 +16,7 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: stark-ios-${{ github.event.pull_request.head.ref || github.ref_name }}
+  group: stark-ios-${{ github.event_name }}-${{ github.event.pull_request.head.ref || github.ref_name }}
   cancel-in-progress: true
 
 permissions:
@@ -214,8 +214,10 @@ jobs:
             APP="$RUNNER_TEMP/STARKDerivedData/Build/Products/${CONFIG}-iphoneos/STARK.app"
             test -f "$APP/PrivacyInfo.xcprivacy"
             plutil -lint "$APP/PrivacyInfo.xcprivacy"
-            /usr/libexec/PlistBuddy -c 'Print :NSPrivacyAccessedAPITypes:0:NSPrivacyAccessedAPIType' "$APP/PrivacyInfo.xcprivacy" | grep -Fx 'NSPrivacyAccessedAPICategoryUserDefaults'
-            /usr/libexec/PlistBuddy -c 'Print :NSPrivacyAccessedAPITypes:0:NSPrivacyAccessedAPITypeReasons:0' "$APP/PrivacyInfo.xcprivacy" | grep -Fx 'CA92.1'
+            /usr/libexec/PlistBuddy -c 'Print :NSPrivacyAccessedAPITypes:0:NSPrivacyAccessedAPIType' "$APP/PrivacyInfo.xcprivacy" | grep -Fx 'NSPrivacyAccessedAPICategoryFileTimestamp'
+            /usr/libexec/PlistBuddy -c 'Print :NSPrivacyAccessedAPITypes:0:NSPrivacyAccessedAPITypeReasons:0' "$APP/PrivacyInfo.xcprivacy" | grep -Fx 'C617.1'
+            /usr/libexec/PlistBuddy -c 'Print :NSPrivacyAccessedAPITypes:1:NSPrivacyAccessedAPIType' "$APP/PrivacyInfo.xcprivacy" | grep -Fx 'NSPrivacyAccessedAPICategoryUserDefaults'
+            /usr/libexec/PlistBuddy -c 'Print :NSPrivacyAccessedAPITypes:1:NSPrivacyAccessedAPITypeReasons:0' "$APP/PrivacyInfo.xcprivacy" | grep -Fx 'CA92.1'
           done
 
       - name: Upload unsigned iOS build products for inspection
