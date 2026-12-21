@@ -220,7 +220,7 @@ struct PairingAdminView: View {
                         pendingRevocationDeviceID = revokeDeviceID.trimmingCharacters(in: .whitespacesAndNewlines)
                         activeConfirmation = .revokeDevice
                     }
-                    .disabled(isBusy || !canConnect || revokeDeviceID.isEmpty)
+                    .disabled(isBusy || !canConnect || revokeDeviceID.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
 
                 Section("Pairing encryption keys") {
