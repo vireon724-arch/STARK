@@ -97,7 +97,14 @@ def secure_private_path(path: str | os.PathLike[str], *, directory: bool = False
         raise PermissionError("STARK host path has no DACL")
     for index in range(actual_dacl.GetAceCount()):
         ace = actual_dacl.GetAce(index)
-        if len(ace) != 4 or ace[0] != win32security.ACCESS_ALLOWED_ACE_TYPE:
-            raise PermissionError(f"STARK host path contains an unsupported ACL entry: {ace!r}")
-        if ace[3] not in allowed_sids:
+        # pywin32 represents a basic ACE as ((type, flags), mask, sid).
+        if (
+            not isinstance(ace, tuple)
+            or len(ace) != 3
+            or not isinstance(ace[0], tuple)
+            or len(ace[0]) != 2
+            or ace[0][0] != win32security.ACCESS_ALLOWED_ACE_TYPE
+        ):
+            raise PermissionError("STARK host path contains an unsupported ACL entry")
+        if ace[2] not in allowed_sids:
             raise PermissionError("STARK host path grants access to an unexpected principal")
