@@ -127,10 +127,16 @@ class OwnerAdminAuditLog:
             "outcome": outcome,
         }, separators=(",", ":")) + "\n"
         with self._lock:
+            if self.path.exists():
+                secure_private_path(self.path)
             if self.path.exists() and self.path.stat().st_size >= 1_048_576:
                 for index in range(4, 0, -1):
                     source = self.path.with_name(self.path.name + f".{index}")
                     destination = self.path.with_name(self.path.name + f".{index + 1}")
+                    if source.exists():
+                        secure_private_path(source)
+                    if destination.exists():
+                        secure_private_path(destination)
                     if source.exists():
                         os.replace(source, destination)
                 os.replace(self.path, self.path.with_name(self.path.name + ".1"))
