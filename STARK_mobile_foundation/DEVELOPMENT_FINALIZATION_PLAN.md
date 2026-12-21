@@ -83,3 +83,14 @@ This checkpoint does not change the release boundary: no public/LAN Gateway, no 
 - [ ] Physical iPad A16 acceptance for pairing, redemption, revocation, WSS, background/foreground reconnect, offline inference, memory, heat, and battery.
 
 The five requested workstreams have implementation code in place, but they are not release-verified until the remaining CI, host-platform, and physical-device gates pass. No merge or change to `main` has been made.
+
+
+## Exact-head CI checkpoint — 21 Dec 2026
+
+- [x] Commit a04b990534654e0e015e1f4fa1702755ef31df4a passed the latest iOS workflow run #50772056281: endpoint/auth compatibility, owner proof, pairing admin and enrollment clients, transport/lifecycle, local storage/permissions, localhost WebSocket smoke test, package resolution, iPadOS Keychain simulator tests, iOS device Debug and Release builds, and unsigned build artifact upload.
+- [x] The same source head passed Windows host acceptance run #50772062627, including Windows Credential Manager persistence, host pairing module compilation, and the full Python host/pairing test suite.
+- [x] The macOS host job passed on the same source head, including the isolated login-Keychain acceptance test and host module compilation.
+- [ ] Actual owner-controlled host installation and operational configuration review remain required; CI runner acceptance is not the same as validating the user's deployed host.
+- [ ] Physical iPad A16 acceptance remains required for offline inference, memory/thermal/battery behavior, Keychain, pairing/redemption/revocation, and background/foreground reconnect.
+
+The exact-head automated CI gate is now green. This does not make the app production-ready, create a signed IPA, authorize remote Gateway deployment, or authorize merging PR #2. main remains untouched.
