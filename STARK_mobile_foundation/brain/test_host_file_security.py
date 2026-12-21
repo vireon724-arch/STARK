@@ -49,9 +49,8 @@ class HostFileSecurityTests(unittest.TestCase):
             folder = Path(directory) / "private"
             folder.mkdir()
             file_path = folder / "private.db"
-            file_path.write_text("test", encoding="utf-8")
             secure_private_path(folder, directory=True)
-            secure_private_path(file_path)
+            file_path.write_text("test", encoding="utf-8")
 
             token = win32security.OpenProcessToken(
                 win32api.GetCurrentProcess(), win32con.TOKEN_QUERY
@@ -67,17 +66,25 @@ class HostFileSecurityTests(unittest.TestCase):
                 win32security.ConvertStringSidToSid("S-1-5-18"),
                 win32security.ConvertStringSidToSid("S-1-5-32-544"),
             }
-            descriptor = win32security.GetFileSecurity(
-                str(file_path), win32security.DACL_SECURITY_INFORMATION
-            )
-            control, _ = descriptor.GetSecurityDescriptorControl()
-            self.assertTrue(control & win32security.SE_DACL_PROTECTED)
-            dacl = descriptor.GetSecurityDescriptorDacl()
-            self.assertIsNotNone(dacl)
-            for index in range(dacl.GetAceCount()):
-                ace = dacl.GetAce(index)
-                self.assertEqual(ace[0], win32security.ACCESS_ALLOWED_ACE_TYPE)
-                self.assertIn(ace[3], allowed)
+            def assert_restricted_acl(path, *, protected):
+                descriptor = win32security.GetFileSecurity(
+                    str(path), win32security.DACL_SECURITY_INFORMATION
+                )
+                control, _ = descriptor.GetSecurityDescriptorControl()
+                self.assertEqual(bool(control & win32security.SE_DACL_PROTECTED), protected)
+                dacl = descriptor.GetSecurityDescriptorDacl()
+                self.assertIsNotNone(dacl)
+                for index in range(dacl.GetAceCount()):
+                    ace = dacl.GetAce(index)
+                    self.assertEqual(ace[0], win32security.ACCESS_ALLOWED_ACE_TYPE)
+                    self.assertIn(ace[3], allowed)
+
+            # A new file inherits only the three principals on the protected
+            # state directory. Explicitly protect the file as well.
+            assert_restricted_acl(file_path, protected=False)
+            secure_private_path(file_path)
+            assert_restricted_acl(file_path, protected=True)
+            assert_restricted_acl(folder, protected=True)
 
 
 if __name__ == "__main__":
