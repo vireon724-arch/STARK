@@ -20,7 +20,9 @@ This roadmap tracks the major user-facing capabilities requested for STARK. It i
 
 **Current implementation in this PR:** ScreenFrameAnalyzer.swift provides a bounded Vision OCR stage for pixel buffers supplied by a future user-started broadcast extension. It extracts text and normalized bounding boxes in memory, throttles analysis to at most 2 frames/second (default 1), and does not capture, upload, or persist frames.
 
-**Not yet implemented:** ReplayKit Broadcast Upload Extension target, system picker integration, App Group entitlements, live frame transport into the analyzer, semantic visual understanding, and physical iPad validation. This is not yet a working live-screen feature.
+**ReplayKit implementation now added in this PR:** a Broadcast Upload Extension target, system broadcast picker, App Group frame handoff, one low-rate JPEG frame per second (maximum 1024 px long edge / 1.5 MB), and on-device Vision OCR while STARK is monitoring. The user must explicitly start the system broadcast and can stop it using iPadOS broadcast controls. Frames are overwritten in a single shared file and removed when the broadcast finishes; they are not uploaded to a server or added to chat automatically. The user may explicitly add extracted text to the draft.
+
+**Still requires verification:** exact-head iOS Debug/Release build including the extension, App Group capability registration and signing on the chosen Apple development team, actual ReplayKit broadcast on a physical iPad, behavior across app suspension/termination, and screen-content edge cases. This feature must not be called device-verified or release-ready until those checks pass. Some protected app content may not be capturable.
 
 ### 2. Real-time multimodal voice and vision
 - Combine user speech, screen context, and text instructions within a single session.
