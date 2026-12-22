@@ -58,6 +58,9 @@ class ChatRequest(BaseModel):
     def valid_turn_order(cls, messages: list[ChatMessage]) -> list[ChatMessage]:
         if messages[-1].role != "user":
             raise ValueError("the last message must be from the user")
+        total_bytes = sum(len(message.content.encode("utf-8")) for message in messages)
+        if total_bytes > 24_000:
+            raise ValueError("combined message content exceeds 24 KB")
         return messages
 
 
