@@ -5,6 +5,8 @@ on:
     paths:
       - "STARK_mobile_foundation/mobile/ios/**"
       - "STARK_mobile_foundation/brain/**"
+      - "STARK_mobile_foundation/cloud/**"
+      - "STARK_mobile_foundation/docs/INTEGRATIONS_SETUP.md"
       - ".github/workflows/ios-build.yml"
   push:
     branches:
