@@ -257,7 +257,8 @@ jobs:
             test -d "$EXT"
             /usr/libexec/PlistBuddy -c 'Print :NSExtension:NSExtensionPointIdentifier' "$EXT/Info.plist" | grep -Fx 'com.apple.broadcast-services-upload'
             /usr/libexec/PlistBuddy -c 'Print :NSExtension:NSExtensionAttributes:RPBroadcastProcessMode' "$EXT/Info.plist" | grep -Fx 'RPBroadcastProcessModeSampleBuffer'
-            /usr/libexec/PlistBuddy -c 'Print :com.apple.security.application-groups:0' "$EXT/embedded.mobileprovision" 2>/dev/null || true
+            plutil -lint STARK_mobile_foundation/mobile/ios/STARK/STARK.entitlements
+            plutil -lint STARK_mobile_foundation/mobile/ios/STARK/BroadcastUpload/BroadcastUpload.entitlements
             echo "$CONFIG: ReplayKit extension embedded"
           done
 
