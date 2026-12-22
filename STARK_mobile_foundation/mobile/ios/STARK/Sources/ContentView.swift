@@ -1,5 +1,6 @@
 import SwiftUI
 import UIKit
+import AVFoundation
 
 struct ContentView: View {
     @Environment(\.scenePhase) private var scenePhase
@@ -11,6 +12,7 @@ struct ContentView: View {
     @State private var showPairingAdmin = false
     @State private var showRemoteBrain = false
     @State private var showClearConfirmation = false
+    @State private var speechSynthesizer = AVSpeechSynthesizer()
 
     var body: some View {
         NavigationStack {
@@ -194,6 +196,21 @@ struct ContentView: View {
                                 .font(line.kind == .system ? .caption : .body)
                                 .padding(12)
                                 .background(background(for: line.kind), in: RoundedRectangle(cornerRadius: 14))
+                            if line.kind == .assistant {
+                                Button {
+                                    if speechSynthesizer.isSpeaking {
+                                        speechSynthesizer.stopSpeaking(at: .immediate)
+                                    } else {
+                                        speak(line.text)
+                                    }
+                                } label: {
+                                    Image(systemName: speechSynthesizer.isSpeaking ? "stop.circle" : "speaker.wave.2")
+                                        .font(.title3)
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityLabel(speechSynthesizer.isSpeaking ? "Stop speaking" : "Speak response")
+                                .accessibilityHint("Reads this assistant response aloud using the iPad's system voice.")
+                            }
                             if line.kind != .user { Spacer(minLength: 36) }
                         }
                         .id(line.id)
@@ -262,6 +279,12 @@ struct ContentView: View {
     private var canSendDraft: Bool {
         let clean = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         return !clean.isEmpty && clean.lengthOfBytes(using: .utf8) <= 4_000
+    }
+
+    private func speak(_ text: String) {
+        let utterance = AVSpeechUtterance(string: text)
+        utterance.rate = AVSpeechUtteranceDefaultSpeechRate
+        speechSynthesizer.speak(utterance)
     }
 
     private func background(for kind: ChatLine.Kind) -> Color {
