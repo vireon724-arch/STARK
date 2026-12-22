@@ -32,6 +32,12 @@ class GatewayValidationTests(unittest.TestCase):
                 "messages": [{"role": "user", "content": "x"} for _ in range(13)]
             })
 
+    def test_limits_aggregate_content(self):
+        with self.assertRaises(ValidationError):
+            ChatRequest.model_validate({
+                "messages": [{"role": "user", "content": "x" * 6000} for _ in range(5)]
+            })
+
     def test_sliding_window_limiter(self):
         limiter = SlidingWindowLimiter()
         self.assertTrue(limiter.allow("user", 2, now=100.0))
