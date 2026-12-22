@@ -2,6 +2,8 @@ import SwiftUI
 import UIKit
 import AVFoundation
 import Speech
+import PhotosUI
+import Vision
 
 struct ContentView: View {
     @Environment(\.scenePhase) private var scenePhase
@@ -20,6 +22,8 @@ struct ContentView: View {
     @State private var recognitionTask: SFSpeechRecognitionTask?
     @State private var isListening = false
     @State private var voiceInputStatus: String?
+    @State private var selectedPhoto: PhotosPickerItem?
+    @State private var photoImportStatus: String?
 
     var body: some View {
         NavigationStack {
@@ -257,6 +261,16 @@ struct ContentView: View {
     private var composer: some View {
         VStack(alignment: .leading, spacing: 5) {
             HStack(alignment: .bottom, spacing: 10) {
+                PhotosPicker(selection: $selectedPhoto, matching: .images, photoLibrary: .shared()) {
+                    Image(systemName: "photo")
+                        .font(.title3)
+                }
+                .accessibilityLabel("Choose a photo for on-device text extraction")
+                .disabled(!brain.isReady || brain.isGenerating)
+                .onChange(of: selectedPhoto) { _, item in
+                    guard let item else { return }
+                    Task { await extractText(from: item) }
+                }
                 Button {
                     if isListening {
                         stopListening()
@@ -291,6 +305,12 @@ struct ContentView: View {
                     .foregroundStyle(.secondary)
                     .accessibilityLiveRegion(.polite)
             }
+            if let photoImportStatus {
+                Text(photoImportStatus)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .accessibilityLiveRegion(.polite)
+            }
         }
         .padding()
         .onDisappear { stopListening() }
@@ -302,6 +322,36 @@ struct ContentView: View {
                     .padding(.horizontal)
                     .offset(y: -18)
             }
+        }
+    }
+
+    private func extractText(from item: PhotosPickerItem) async {
+        photoImportStatus = "Reading selected image on this iPad…"
+        do {
+            guard let data = try await item.loadTransferable(type: Data.self),
+                  data.count <= 20_000_000 else {
+                photoImportStatus = "Image could not be loaded or exceeds the 20 MB limit."
+                return
+            }
+            let request = VNRecognizeTextRequest()
+            request.recognitionLevel = .accurate
+            request.usesLanguageCorrection = true
+            request.automaticallyDetectsLanguage = true
+            try VNImageRequestHandler(data: data).perform([request])
+            let lines = (request.results ?? []).compactMap {
+                $0.topCandidates(1).first?.string
+            }
+            guard !lines.isEmpty else {
+                photoImportStatus = "No readable text found. This build extracts text; it does not interpret objects or scenes."
+                return
+            }
+            let extracted = lines.joined(separator: "\n")
+            let prefix = "\n\n[Text extracted on-device from selected image — review before sending]\n"
+            let combined = draft + prefix + extracted
+            draft = String(combined.prefix(4_000))
+            photoImportStatus = "Text extracted locally. Review the draft before sending it to Local Brain."
+        } catch {
+            photoImportStatus = "Could not read image: \(error.localizedDescription)"
         }
     }
 
