@@ -24,7 +24,7 @@ struct ToolPermissionsView: View {
 
                 Section("Safety model") {
                     Text("STARK does not execute actions because a model suggested them. A reviewed tool must be enabled first, and each consequential action must receive a short-lived, single-use approval from an explicit user interaction.")
-                    Text("Voice input is a separate, user-started feature. It requests microphone and speech permissions only after you tap the microphone button and requires on-device recognition support. No device automation, screen capture, or external data sharing is enabled in this build.")
+                    Text("Voice input and camera capture are separate, user-started features. Microphone, speech, and camera permissions are requested only after you tap their controls. Speech recognition and image text extraction run on-device when supported. Image understanding beyond text extraction, device automation, screen capture, and external data sharing are not enabled in this build.")
                 }
             }
             .navigationTitle("Tool permissions")
