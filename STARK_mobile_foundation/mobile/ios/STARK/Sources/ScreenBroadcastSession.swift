@@ -1,7 +1,5 @@
 import Combine
 import Foundation
-import Vision
-import UIKit
 
 @MainActor
 final class ScreenBroadcastSession: ObservableObject {
@@ -10,7 +8,7 @@ final class ScreenBroadcastSession: ObservableObject {
     @Published private(set) var lastFrameAt: Date?
 
     private let appGroup = "group.com.vireonlabs.stark"
-    private let frameName = "latest-screen-frame.jpg"
+    private let textName = "latest-screen-text.txt"
     private var timer: Timer?
     private var lastModifiedAt: Date?
 
@@ -18,7 +16,7 @@ final class ScreenBroadcastSession: ObservableObject {
         guard timer == nil else { return }
         status = "Waiting for the system broadcast to start…"
         timer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { [weak self] _ in
-            Task { @MainActor in self?.readLatestFrameIfChanged() }
+            Task { @MainActor in self?.readLatestTextIfChanged() }
         }
         if let timer { RunLoop.main.add(timer, forMode: .common) }
     }
@@ -31,20 +29,21 @@ final class ScreenBroadcastSession: ObservableObject {
         lastFrameAt = nil
     }
 
-    private func readLatestFrameIfChanged() {
+    private func readLatestTextIfChanged() {
         guard let container = FileManager.default.containerURL(
             forSecurityApplicationGroupIdentifier: appGroup
         ) else {
             status = "App Group is unavailable. Check signing and App Group capability."
             return
         }
-        let url = container.appendingPathComponent(frameName)
+        let url = container.appendingPathComponent(textName)
         guard let attributes = try? FileManager.default.attributesOfItem(atPath: url.path),
               let modified = attributes[.modificationDate] as? Date,
               modified != lastModifiedAt,
               let size = attributes[.size] as? NSNumber,
-              size.intValue > 0, size.intValue <= 1_500_000,
-              let data = try? Data(contentsOf: url, options: .mappedIfSafe) else {
+              size.intValue <= 8_192,
+              let data = try? Data(contentsOf: url, options: .mappedIfSafe),
+              let text = String(data: data, encoding: .utf8) else {
             if let lastFrameAt, Date().timeIntervalSince(lastFrameAt) > 3 {
                 latestText = ""
                 status = "No recent screen frames · broadcast may have stopped"
@@ -55,22 +54,10 @@ final class ScreenBroadcastSession: ObservableObject {
         }
 
         lastModifiedAt = modified
-        do {
-            let request = VNRecognizeTextRequest()
-            request.recognitionLevel = .accurate
-            request.usesLanguageCorrection = false
-            request.minimumTextHeight = 0.012
-            try VNImageRequestHandler(data: data).perform([request])
-            let lines = (request.results ?? []).compactMap {
-                $0.topCandidates(1).first?.string
-            }
-            latestText = String(lines.joined(separator: "\n").prefix(4_000))
-            lastFrameAt = modified
-            status = latestText.isEmpty
-                ? "Screen broadcast active · no readable text in latest frame"
-                : "Screen broadcast active · on-device OCR"
-        } catch {
-            status = "Could not analyse the latest screen frame"
-        }
+        latestText = String(text.prefix(4_000))
+        lastFrameAt = modified
+        status = latestText.isEmpty
+            ? "Screen broadcast active · no readable text in latest frame"
+            : "Screen broadcast active · on-device OCR"
     }
 }
