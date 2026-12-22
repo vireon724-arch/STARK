@@ -21,7 +21,7 @@ enum STARKToolCapability: String, CaseIterable, Identifiable {
         case .shareDataExternally: return "Send data outside this iPad"
         case .deviceAutomation: return "Device or computer actions"
         case .screenCapture: return "Screen capture"
-        case .audioCapture: return "Microphone and audio"
+        case .audioCapture: return "Microphone access for model tools"
         }
     }
 
