@@ -26,6 +26,9 @@ permissions:
 
 jobs:
   cloud-gateway:
+    # PR #3 is stacked before the cloud gateway files exist. Skip this job there;
+    # PR #4 includes requirements.txt and runs the full gateway validation.
+    if: ${{ hashFiles('STARK_mobile_foundation/cloud/requirements.txt') != '' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
