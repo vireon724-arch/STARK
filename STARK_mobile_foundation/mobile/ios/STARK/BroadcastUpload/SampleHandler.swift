@@ -64,7 +64,7 @@ final class SampleHandler: RPBroadcastSampleHandler {
             try VNImageRequestHandler(cvPixelBuffer: pixelBuffer, options: [:]).perform([request])
 
             let observations = (request.results ?? []).sorted {
-                if abs($0.boundingBox.midY - $1.boundingBox.midY) > 0.012 {
+                if $0.boundingBox.midY != $1.boundingBox.midY {
                     return $0.boundingBox.midY > $1.boundingBox.midY
                 }
                 return $0.boundingBox.minX < $1.boundingBox.minX
