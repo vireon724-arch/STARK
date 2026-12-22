@@ -317,13 +317,11 @@ struct ContentView: View {
                 Text(voiceInputStatus)
                     .font(.caption)
                     .foregroundStyle(.secondary)
-                    .accessibilityLiveRegion(.polite)
             }
             if let photoImportStatus {
                 Text(photoImportStatus)
                     .font(.caption)
                     .foregroundStyle(.secondary)
-                    .accessibilityLiveRegion(.polite)
             }
         }
         .padding()
