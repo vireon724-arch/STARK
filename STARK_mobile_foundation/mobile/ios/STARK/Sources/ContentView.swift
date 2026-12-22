@@ -8,6 +8,7 @@ import Vision
 struct ContentView: View {
     @Environment(\.scenePhase) private var scenePhase
     @StateObject private var brain = LocalBrainService()
+    @StateObject private var screenSession = ScreenBroadcastSession()
     @State private var draft = ""
     @AppStorage("stark.hasSeenLocalOnboarding") private var hasSeenLocalOnboarding = false
     @State private var showOnboarding = false
@@ -31,6 +32,7 @@ struct ContentView: View {
         NavigationStack {
             VStack(spacing: 0) {
                 localBrainPanel
+                screenUnderstandingPanel
                 Divider()
                 conversation
                 Divider()
@@ -196,6 +198,51 @@ struct ContentView: View {
                 .foregroundStyle(.secondary)
         }
         .padding()
+    }
+
+    private var screenUnderstandingPanel: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 12) {
+                STARKScreenBroadcastPicker()
+                    .frame(width: 48, height: 48)
+                    .accessibilityLabel("Start or stop STARK screen broadcast")
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("Live Screen Understanding")
+                        .font(.subheadline.weight(.semibold))
+                    Text(screenSession.status)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 4)
+                Button("Stop monitor") {
+                    screenSession.stopMonitoring()
+                }
+                .font(.caption)
+                .buttonStyle(.bordered)
+            }
+            if !screenSession.latestText.isEmpty {
+                Text(screenSession.latestText)
+                    .font(.caption)
+                    .lineLimit(5)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(8)
+                    .background(.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: 8))
+                Button("Add latest screen text to draft") {
+                    let prefix = "\n\n[Latest screen text — extracted on this iPad; review before sending]\n"
+                    draft = String((draft + prefix + screenSession.latestText).prefix(4_000))
+                }
+                .font(.caption)
+                .buttonStyle(.bordered)
+            }
+            Text("Tap the broadcast control and confirm Apple's system prompt. STARK processes a low-rate screen snapshot on-device; stop sharing from the iPad's system broadcast controls.")
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+        }
+        .padding(.horizontal)
+        .padding(.vertical, 8)
+        .onAppear { screenSession.startMonitoring() }
+        .onDisappear { screenSession.stopMonitoring() }
     }
 
     private var conversation: some View {
