@@ -16,12 +16,15 @@ final class BrainConnection: ObservableObject {
     private static let maximumDisplayedTextBytes = 8_192
     private static let maximumIdentifierBytes = 256
     private let handshakeTimeoutNanoseconds: UInt64
+    private let reconnectBaseNanoseconds: UInt64
+    private let maximumReconnectAttempts: Int
     private let socketFactory: (URL) -> any BrainSocket
     private let deviceID: String
     private let credentialProvider: (String) throws -> Data?
 
     @Published private(set) var isConnected = false
     @Published private(set) var isConnecting = false
+    @Published private(set) var isReconnecting = false
     @Published private(set) var status = "Not connected"
     @Published private(set) var lines: [ChatLine] = [
         ChatLine(kind: .system, text: "STARK mobile foundation is running in safe dry-run mode.")
@@ -32,15 +35,24 @@ final class BrainConnection: ObservableObject {
     private var handshakeTask: Task<Void, Never>?
     private var sessionID: String?
     private var connectionAttemptID: UUID?
+    private var reconnectTask: Task<Void, Never>?
+    private var reconnectEndpoint: String?
+    private var reconnectAttempts = 0
+    private var automaticReconnectEnabled = false
+    private var isSuspendedForBackground = false
     private var lifecycle = BrainConnectionLifecycle()
 
     init(
         handshakeTimeoutNanoseconds: UInt64 = 12_000_000_000,
+        reconnectBaseNanoseconds: UInt64 = 1_000_000_000,
+        maximumReconnectAttempts: Int = 5,
         deviceID: String = BrainMobileIdentity.loadOrCreate(),
         credentialProvider: ((String) throws -> Data?)? = nil,
         socketFactory: ((URL) -> any BrainSocket)? = nil
     ) {
         self.handshakeTimeoutNanoseconds = handshakeTimeoutNanoseconds
+        self.reconnectBaseNanoseconds = min(max(10_000_000, reconnectBaseNanoseconds), 30_000_000_000)
+        self.maximumReconnectAttempts = min(max(maximumReconnectAttempts, 0), 10)
         self.deviceID = deviceID
         self.credentialProvider = credentialProvider ?? {
             try BrainDeviceCredentialStore().load(account: $0)
@@ -49,22 +61,36 @@ final class BrainConnection: ObservableObject {
     }
 
     func connect(to rawAddress: String) async {
-        // Ignore repeated taps while an earlier attempt is validating or handshaking.
+        // A user-initiated connect enables bounded automatic recovery.
         guard !isConnecting, !isConnected else { return }
-        disconnect()
-        guard let attemptID = lifecycle.beginAttempt() else { return }
+        automaticReconnectEnabled = true
+        isSuspendedForBackground = false
+        reconnectEndpoint = rawAddress
+        reconnectAttempts = 0
+        reconnectTask?.cancel()
+        reconnectTask = nil
+        isReconnecting = false
+        await startConnection(to: rawAddress)
+    }
+
+    private func startConnection(to rawAddress: String) async {
+        guard !isConnecting, !isConnected else { return }
+        endConnection(keepStatus: true)
+        isReconnecting = false
+        guard let attemptID = lifecycle.beginAttempt() else {
+            failConnection("Could not start a new Brain connection attempt.", shouldReconnect: false)
+            return
+        }
         isConnecting = true
         connectionAttemptID = attemptID
         status = "Checking endpoint…"
 
         do {
             let url = try BrainEndpoint.validate(rawAddress)
-
-            // This client speaks only the separate mobile route. Remote WSS
-            // remains blocked until persistent pairing and deployment gates pass.
-            guard url.path == "/v1/mobile-session",
-                  url.scheme?.lowercased() == "ws",
-                  BrainEndpoint.isLoopback(url.host) else {
+            let scheme = url.scheme?.lowercased()
+            let secureRemote = scheme == "wss"
+            let safeLoopback = scheme == "ws" && BrainEndpoint.isLoopback(url.host)
+            guard url.path == "/v1/mobile-session", secureRemote || safeLoopback else {
                 throw BrainConnectionError.gatewayNotReady
             }
             let sessionID = UUID().uuidString
@@ -84,8 +110,6 @@ final class BrainConnection: ObservableObject {
                 using: task
             )
 
-            // The receive loop may process a very fast session.created before send returns.
-            // In that case, do not overwrite the connected state or start a stale timeout.
             guard connectionAttemptID == attemptID, socket === task, !isConnected else { return }
             status = "Waiting for host authentication challenge…"
             handshakeTask = Task { [weak self, weak task] in
@@ -100,15 +124,15 @@ final class BrainConnection: ObservableObject {
                       self.lifecycle.isCurrent(attemptID),
                       !self.isConnected else { return }
 
-                self.disconnect(keepStatus: true)
-                self.status = "Timed out: Brain did not send session.created within 12 seconds."
-                self.appendLine(.system, self.status)
+                self.failConnection(
+                    "Timed out: Brain did not send session.created within 12 seconds.",
+                    shouldReconnect: true
+                )
             }
         } catch {
             guard connectionAttemptID == attemptID else { return }
-            disconnect(keepStatus: true)
-            status = error.localizedDescription
-            appendLine(.system, status)
+            let retry = !(error is EndpointError) && !(error is BrainConnectionError)
+            failConnection(error.localizedDescription, shouldReconnect: retry)
         }
     }
 
@@ -134,19 +158,50 @@ final class BrainConnection: ObservableObject {
         } catch {
             guard socket === task else { return }
             let message = "Send failed: \(error.localizedDescription)"
-            disconnect(keepStatus: true)
-            status = message
-            appendLine(.system, message)
+            failConnection(message, shouldReconnect: task.closeCode != 1008)
         }
     }
 
     func disconnect(keepStatus: Bool = false) {
+        automaticReconnectEnabled = false
+        isSuspendedForBackground = false
+        isReconnecting = false
+        reconnectEndpoint = nil
+        reconnectAttempts = 0
+        reconnectTask?.cancel()
+        reconnectTask = nil
+        endConnection(keepStatus: keepStatus)
+    }
+
+    func suspendForBackground() {
+        guard automaticReconnectEnabled else { return }
+        isSuspendedForBackground = true
+        reconnectTask?.cancel()
+        reconnectTask = nil
+        isReconnecting = false
+        endConnection(keepStatus: true)
+        status = "Paused while STARK is in the background."
+    }
+
+    func resumeAfterForeground() {
+        guard isSuspendedForBackground else { return }
+        isSuspendedForBackground = false
+        guard automaticReconnectEnabled, let endpoint = reconnectEndpoint else { return }
+        reconnectAttempts = 0
+        Task { [weak self] in
+            guard let self,
+                  self.automaticReconnectEnabled,
+                  !self.isSuspendedForBackground,
+                  self.reconnectEndpoint == endpoint else { return }
+            await self.startConnection(to: endpoint)
+        }
+    }
+
+    private func endConnection(keepStatus: Bool) {
         handshakeTask?.cancel()
         handshakeTask = nil
-
         receiveTask?.cancel()
         receiveTask = nil
-
         socket?.cancel()
         socket = nil
         lifecycle.endAttempt()
@@ -154,9 +209,68 @@ final class BrainConnection: ObservableObject {
         sessionID = nil
         isConnected = false
         isConnecting = false
+        if !keepStatus { status = "Not connected" }
+    }
 
-        if !keepStatus {
-            status = "Not connected"
+    private func failConnection(_ message: String, shouldReconnect: Bool) {
+        endConnection(keepStatus: true)
+        status = message
+        appendLine(.system, message)
+        guard shouldReconnect else {
+            automaticReconnectEnabled = false
+            isReconnecting = false
+            reconnectEndpoint = nil
+            reconnectAttempts = 0
+            reconnectTask?.cancel()
+            reconnectTask = nil
+            return
+        }
+        scheduleReconnect()
+    }
+
+    private func scheduleReconnect() {
+        guard automaticReconnectEnabled,
+              !isSuspendedForBackground,
+              let endpoint = reconnectEndpoint else { return }
+        guard maximumReconnectAttempts > 0 else {
+            automaticReconnectEnabled = false
+            reconnectEndpoint = nil
+            isReconnecting = false
+            return
+        }
+        guard reconnectTask == nil else { return }
+        guard reconnectAttempts < maximumReconnectAttempts else {
+            automaticReconnectEnabled = false
+            isReconnecting = false
+            reconnectEndpoint = nil
+            status = "Reconnect stopped after \(maximumReconnectAttempts) attempts. Tap Connect to retry."
+            appendLine(.system, status)
+            return
+        }
+
+        reconnectAttempts += 1
+        isReconnecting = true
+        let exponent = min(reconnectAttempts - 1, 5)
+        let multiplier = UInt64(1 << exponent)
+        let delay = min(reconnectBaseNanoseconds * multiplier, 30_000_000_000)
+        let seconds = max(1, Int((delay + 999_999_999) / 1_000_000_000))
+        let cause = String(status.prefix(160))
+        status = "\(cause) Reconnecting in \(seconds)s (\(reconnectAttempts)/\(maximumReconnectAttempts)…"
+        appendLine(.system, status)
+
+        reconnectTask = Task { [weak self] in
+            do {
+                try await Task.sleep(nanoseconds: delay)
+            } catch {
+                return
+            }
+            guard let self,
+                  self.automaticReconnectEnabled,
+                  !self.isSuspendedForBackground,
+                  self.reconnectEndpoint == endpoint else { return }
+            self.reconnectTask = nil
+            self.isReconnecting = false
+            await self.startConnection(to: endpoint)
         }
     }
 
@@ -171,18 +285,20 @@ final class BrainConnection: ObservableObject {
                 case .text(let string):
                     data = Data(string.utf8)
                 case .binary:
-                    disconnect(keepStatus: true)
-                    status = "Unsupported binary frame. This mobile foundation currently accepts text JSON only."
-                    appendLine(.system, status)
+                    failConnection(
+                        "Unsupported binary frame. This mobile foundation currently accepts text JSON only.",
+                        shouldReconnect: false
+                    )
                     return
                 @unknown default:
                     continue
                 }
 
                 guard data.count <= Self.maximumInboundBytes else {
-                    disconnect(keepStatus: true)
-                    status = "Rejected incoming frame: it exceeds the 1 MB limit."
-                    appendLine(.system, status)
+                    failConnection(
+                        "Rejected incoming frame: it exceeds the 1 MB limit.",
+                        shouldReconnect: false
+                    )
                     return
                 }
 
@@ -200,9 +316,10 @@ final class BrainConnection: ObservableObject {
                 }
 
                 guard let envelope = BrainEnvelope.decode(data) else {
-                    disconnect(keepStatus: true)
-                    status = "Rejected malformed protocol envelope. Required fields: type and data; session must be a valid identifier when present."
-                    appendLine(.system, status)
+                    failConnection(
+                        "Rejected malformed protocol envelope. Required fields: type and data; session must be a valid identifier when present.",
+                        shouldReconnect: false
+                    )
                     return
                 }
 
@@ -215,9 +332,7 @@ final class BrainConnection: ObservableObject {
             } catch {
                 guard socket === task else { return }
                 let message = "Connection ended: \(error.localizedDescription)"
-                disconnect(keepStatus: true)
-                status = message
-                appendLine(.system, message)
+                failConnection(message, shouldReconnect: task.closeCode != 1008)
                 return
             }
         }
@@ -238,9 +353,7 @@ final class BrainConnection: ObservableObject {
                   let nonce = data["nonce"] as? String,
                   nonce.range(of: "^[A-Za-z0-9]{32,128}$", options: .regularExpression) != nil
             else {
-                disconnect(keepStatus: true)
-                status = "Rejected invalid mobile authentication challenge."
-                appendLine(.system, status)
+                failConnection("Rejected invalid mobile authentication challenge.", shouldReconnect: false)
                 return
             }
             do {
@@ -261,9 +374,7 @@ final class BrainConnection: ObservableObject {
                 try await sendEnvelope(type: "session.create", data: [:], using: task)
                 status = "Host approved proof; waiting for Brain session…"
             } catch {
-                disconnect(keepStatus: true)
-                status = error.localizedDescription
-                appendLine(.system, status)
+                failConnection(error.localizedDescription, shouldReconnect: false)
             }
             return
         }
@@ -273,9 +384,10 @@ final class BrainConnection: ObservableObject {
         if type != "session.created" {
             guard isConnected, let activeSessionID = sessionID else { return }
             if let envelopeSession, envelopeSession != activeSessionID {
-                disconnect(keepStatus: true)
-                status = "Disconnected: incoming event belongs to a different Brain session."
-                appendLine(.system, status)
+                failConnection(
+                    "Disconnected: incoming event belongs to a different Brain session.",
+                    shouldReconnect: false
+                )
                 return
             }
         }
@@ -283,9 +395,7 @@ final class BrainConnection: ObservableObject {
         switch type {
         case "session.created":
             guard !isConnected else {
-                disconnect(keepStatus: true)
-                status = "Rejected unexpected duplicate session.created event."
-                appendLine(.system, status)
+                failConnection("Rejected unexpected duplicate session.created event.", shouldReconnect: false)
                 return
             }
 
@@ -298,22 +408,24 @@ final class BrainConnection: ObservableObject {
                 brainName.lengthOfBytes(using: .utf8) <= Self.maximumIdentifierBytes,
                 envelopeSession == nil || envelopeSession == newSessionID
             else {
-                disconnect(keepStatus: true)
-                status = "Rejected invalid session.created: invalid or mismatched session and brain fields."
-                appendLine(.system, status)
+                failConnection(
+                    "Rejected invalid session.created: invalid or mismatched session and brain fields.",
+                    shouldReconnect: false
+                )
                 return
             }
 
             guard let activeAttemptID = connectionAttemptID,
                   lifecycle.establish(attemptID: activeAttemptID, sessionID: newSessionID) else {
-                disconnect(keepStatus: true)
-                status = "Rejected stale session.created event."
-                appendLine(.system, status)
+                failConnection("Rejected stale session.created event.", shouldReconnect: false)
                 return
             }
 
             sessionID = newSessionID
             isConnected = true
+            isReconnecting = false
+            reconnectAttempts = 0
+            reconnectTask = nil
             handshakeTask?.cancel()
             handshakeTask = nil
             isConnecting = false
@@ -358,9 +470,7 @@ final class BrainConnection: ObservableObject {
                 } catch {
                     guard socket === task else { return }
                     let message = "Could not reject proposed commands: \(error.localizedDescription)"
-                    disconnect(keepStatus: true)
-                    status = message
-                    appendLine(.system, message)
+                    failConnection(message, shouldReconnect: task.closeCode != 1008)
                     return
                 }
             }
@@ -435,7 +545,7 @@ enum BrainConnectionError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .gatewayNotReady:
-            return "Only the loopback /v1/mobile-session development gateway is enabled. Remote WSS/LAN is blocked."
+            return "Mobile sessions require loopback ws or certificate-validated remote wss at /v1/mobile-session."
         case .pairingRequired:
             return "This iPad is not paired with the host yet. Complete host-approved pairing before connecting."
         case .encoding:

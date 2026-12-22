@@ -1,21 +1,31 @@
 name: STARK iOS build
 
 on:
-  push:
+  pull_request:
     paths:
       - "STARK_mobile_foundation/mobile/ios/**"
       - "STARK_mobile_foundation/brain/**"
       - ".github/workflows/ios-build.yml"
-  pull_request:
+  push:
+    branches:
+      - stark/ipad-local-brain-v1
     paths:
       - "STARK_mobile_foundation/mobile/ios/**"
       - "STARK_mobile_foundation/brain/**"
       - ".github/workflows/ios-build.yml"
   workflow_dispatch:
 
+concurrency:
+  group: stark-ios-${{ github.event_name }}-${{ github.event.pull_request.head.ref || github.ref_name }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
 jobs:
-  build:
+  host-macos:
     runs-on: macos-15
+    timeout-minutes: 20
 
     steps:
       - uses: actions/checkout@v4
@@ -28,12 +38,51 @@ jobs:
           test -f vendor/freefall/src/freefall/server/__init__.py
           test -f vendor/freefall/src/freefall/server/session.py
 
-      - name: Run restricted mobile-device authentication tests
+      - name: Create isolated Python environment and install pinned host crypto dependencies
         run: |
-          python3 -m unittest discover \
-            -s STARK_mobile_foundation/brain \
-            -p 'test_*.py' \
-            -v
+          python3 -m venv "$RUNNER_TEMP/stark-python"
+          "$RUNNER_TEMP/stark-python/bin/python" -m pip install --disable-pip-version-check cryptography==51.0.1 pyobjc-framework-Security==13.1
+
+      - name: Compile STARK host and pairing Python modules
+        run: |
+          "$RUNNER_TEMP/stark-python/bin/python" -m compileall -q STARK_mobile_foundation/brain
+
+      - name: Run private host file permission tests
+        run: |
+          PYTHONPATH="STARK_mobile_foundation/brain" \
+            "$RUNNER_TEMP/stark-python/bin/python" -m unittest -v test_host_file_security
+
+      - name: Run macOS host login-Keychain acceptance test in isolated CI keychain
+        run: |
+          set -euo pipefail
+          KEYCHAIN_PATH="$RUNNER_TEMP/stark-ci.keychain-db"
+          KEYCHAIN_PASSWORD="$(openssl rand -hex 32)"
+          trap 'security delete-keychain "$KEYCHAIN_PATH" >/dev/null 2>&1 || true' EXIT
+          security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN_PATH"
+          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
+          security list-keychains -d user -s "$KEYCHAIN_PATH" /Library/Keychains/System.keychain
+          security default-keychain -d user -s "$KEYCHAIN_PATH"
+          PYTHONPATH="STARK_mobile_foundation/brain" \
+            "$RUNNER_TEMP/stark-python/bin/python" -m unittest -v test_mobile_pairing_macos_keystore
+
+  build:
+    runs-on: macos-15
+    timeout-minutes: 30
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+
+      - name: Generate and validate the STARK iOS AppIcon
+        run: |
+          set -euo pipefail
+          ICON_PATH="STARK_mobile_foundation/mobile/ios/STARK/Sources/Assets.xcassets/AppIcon.appiconset/AppIcon.png"
+          swift STARK_mobile_foundation/mobile/ios/scripts/render_app_icon.swift "$ICON_PATH"
+          sips -g pixelWidth -g pixelHeight "$ICON_PATH"
+          test "$(sips -g pixelWidth "$ICON_PATH" | awk '/pixelWidth/ {print $2}')" = "1024"
+          test "$(sips -g pixelHeight "$ICON_PATH" | awk '/pixelHeight/ {print $2}')" = "1024"
 
       - name: Run BrainEndpoint validation tests
         run: |
@@ -59,13 +108,28 @@ jobs:
             -o /tmp/stark-owner-proof-tests
           /tmp/stark-owner-proof-tests
 
-      - name: Run device credential Keychain tests
+      - name: Run pairing admin client tests
+        run: |
+          swiftc -framework CryptoKit -framework Security \
+            STARK_mobile_foundation/mobile/ios/STARK/Sources/BrainEndpoint.swift \
+            STARK_mobile_foundation/mobile/ios/STARK/Sources/BrainOwnerProof.swift \
+            STARK_mobile_foundation/mobile/ios/STARK/Sources/BrainOwnerTokenStore.swift \
+            STARK_mobile_foundation/mobile/ios/STARK/Sources/BrainSocket.swift \
+            STARK_mobile_foundation/mobile/ios/STARK/Sources/PairingAdminClient.swift \
+            STARK_mobile_foundation/mobile/ios/Tests/PairingAdminClientTests.swift \
+            -o /tmp/stark-pairing-admin-client-tests
+          /tmp/stark-pairing-admin-client-tests
+
+      - name: Run pairing enrollment client tests
         run: |
           swiftc -framework Security \
+            STARK_mobile_foundation/mobile/ios/STARK/Sources/BrainEndpoint.swift \
             STARK_mobile_foundation/mobile/ios/STARK/Sources/BrainDeviceCredentialStore.swift \
-            STARK_mobile_foundation/mobile/ios/Tests/BrainDeviceCredentialStoreTests.swift \
-            -o /tmp/stark-device-keychain-tests
-          /tmp/stark-device-keychain-tests
+            STARK_mobile_foundation/mobile/ios/STARK/Sources/BrainSocket.swift \
+            STARK_mobile_foundation/mobile/ios/STARK/Sources/PairingEnrollmentClient.swift \
+            STARK_mobile_foundation/mobile/ios/Tests/PairingEnrollmentClientTests.swift \
+            -o /tmp/stark-pairing-enrollment-client-tests
+          /tmp/stark-pairing-enrollment-client-tests
 
       - name: Run BrainConnection transport integration tests
         run: |
@@ -99,13 +163,101 @@ jobs:
           wait "$server_pid"
           cat /tmp/stark-ws-server.log
 
-      - name: Build iOS Simulator app
+      - name: Run local assistant storage and permission tests
+        run: |
+          swiftc \
+            STARK_mobile_foundation/mobile/ios/STARK/Sources/LocalChatHistoryStore.swift \
+            STARK_mobile_foundation/mobile/ios/STARK/Sources/ToolPermissionBroker.swift \
+            STARK_mobile_foundation/mobile/ios/Tests/LocalAssistantFoundationTests.swift \
+            -o /tmp/stark-local-assistant-tests
+          /tmp/stark-local-assistant-tests
+
+      - name: Resolve iOS device packages
+        run: |
+          xcodebuild -resolvePackageDependencies \
+            -project STARK_mobile_foundation/mobile/ios/STARK.xcodeproj \
+            -scheme STARK
+
+      - name: Verify locked llama.swift dependency revision
+        run: |
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          lock = Path("STARK_mobile_foundation/mobile/ios/STARK.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved")
+          data = json.loads(lock.read_text())
+          pins = [p for p in data.get("pins", []) if p.get("identity") == "llama.swift"]
+          assert len(pins) == 1, f"Expected one llama.swift pin, found {len(pins)}"
+          state = pins[0]["state"]
+          assert state.get("version") == "3.2.0", state
+          assert state.get("revision") == "9861a4eff0d3f492f878139312c1fbc2fc68678b", state
+          print("llama.swift 3.2.0 exact revision verified")
+          PY
+
+      - name: Run iPadOS Keychain tests on an iOS Simulator
+        run: |
+          set -euo pipefail
+          SIMULATOR_ID="$(xcrun simctl list devices available -j | python3 -c 'import json,sys; d=json.load(sys.stdin); devices=[x for group in d["devices"].values() for x in group if x.get("isAvailable") and x.get("name","").startswith("iPhone")]; print(devices[0]["udid"] if devices else "")')"
+          test -n "$SIMULATOR_ID"
+          xcodebuild test \
+            -project STARK_mobile_foundation/mobile/ios/STARKKeychainTests.xcodeproj \
+            -scheme STARKKeychainTests \
+            -destination "platform=iOS Simulator,id=$SIMULATOR_ID" \
+            -derivedDataPath "$RUNNER_TEMP/STARKKeychainTestDerivedData" \
+            CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=-
+
+      # llama.swift's upstream XCFramework contains macOS and iOS-device slices only.
+      # It intentionally has no iOS Simulator slice, so app validation targets real iPad/iPhone device builds.
+      - name: Build iOS device app
         run: |
           xcodebuild \
             -project STARK_mobile_foundation/mobile/ios/STARK.xcodeproj \
             -scheme STARK \
-            -sdk iphonesimulator \
-            -destination 'generic/platform=iOS Simulator' \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath "$RUNNER_TEMP/STARKDerivedData" \
             CODE_SIGNING_ALLOWED=NO
+
+      - name: Build iOS device Release app
+        run: |
+          xcodebuild \
+            -project STARK_mobile_foundation/mobile/ios/STARK.xcodeproj \
+            -scheme STARK \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath "$RUNNER_TEMP/STARKDerivedData" \
+            CODE_SIGNING_ALLOWED=NO
+
+      - name: Validate bundled app privacy manifests
+        run: |
+          set -euo pipefail
+          SOURCE_MANIFEST="STARK_mobile_foundation/mobile/ios/STARK/Sources/PrivacyInfo.xcprivacy"
+          plutil -lint "$SOURCE_MANIFEST"
+          for CONFIG in Debug Release; do
+            APP="$RUNNER_TEMP/STARKDerivedData/Build/Products/${CONFIG}-iphoneos/STARK.app"
+            test -f "$APP/PrivacyInfo.xcprivacy"
+            plutil -lint "$APP/PrivacyInfo.xcprivacy"
+            /usr/libexec/PlistBuddy -c 'Print :NSPrivacyAccessedAPITypes:0:NSPrivacyAccessedAPIType' "$APP/PrivacyInfo.xcprivacy" | grep -Fx 'NSPrivacyAccessedAPICategoryFileTimestamp'
+            /usr/libexec/PlistBuddy -c 'Print :NSPrivacyAccessedAPITypes:0:NSPrivacyAccessedAPITypeReasons:0' "$APP/PrivacyInfo.xcprivacy" | grep -Fx 'C617.1'
+            /usr/libexec/PlistBuddy -c 'Print :NSPrivacyAccessedAPITypes:1:NSPrivacyAccessedAPIType' "$APP/PrivacyInfo.xcprivacy" | grep -Fx 'NSPrivacyAccessedAPICategoryUserDefaults'
+            /usr/libexec/PlistBuddy -c 'Print :NSPrivacyAccessedAPITypes:1:NSPrivacyAccessedAPITypeReasons:0' "$APP/PrivacyInfo.xcprivacy" | grep -Fx 'CA92.1'
+          done
+
+      - name: Audit embedded llama framework privacy API symbols
+        run: |
+          set -euo pipefail
+          for CONFIG in Debug Release; do
+            APP="$RUNNER_TEMP/STARKDerivedData/Build/Products/${CONFIG}-iphoneos/STARK.app"
+            bash STARK_mobile_foundation/mobile/ios/scripts/audit_llama_framework_privacy.sh "$APP"
+          done
+      - name: Upload unsigned iOS build products for inspection
+        uses: actions/upload-artifact@v4
+        with:
+          name: stark-unsigned-ios-builds
+          if-no-files-found: error
+          retention-days: 7
+          path: |
+            ${{ runner.temp }}/STARKDerivedData/Build/Products/Debug-iphoneos/STARK.app
+            ${{ runner.temp }}/STARKDerivedData/Build/Products/Release-iphoneos/STARK.app
 
 # Persistent pairing registry CI verification checkpoint.

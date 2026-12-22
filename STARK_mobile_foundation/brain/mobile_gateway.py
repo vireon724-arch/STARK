@@ -9,6 +9,9 @@ from __future__ import annotations
 import asyncio
 import json
 import re
+import ipaddress
+import time
+from collections import deque
 from dataclasses import dataclass
 from typing import Any, Callable
 
@@ -21,11 +24,81 @@ _MAX_TEXT_CHARS = 4000
 _ID = re.compile(r"^[A-Za-z0-9_-]{1,128}$")
 
 
+def _confidential_transport(websocket: Any) -> bool:
+    """Allow direct TLS or loopback-only plaintext; deny remote plaintext."""
+    transport = getattr(websocket, "transport", None)
+    if transport is not None:
+        try:
+            if transport.get_extra_info("ssl_object") is not None:
+                return True
+        except Exception:
+            return False
+    remote = getattr(websocket, "remote_address", None)
+    if isinstance(remote, tuple) and remote:
+        try:
+            return ipaddress.ip_address(remote[0]).is_loopback
+        except ValueError:
+            return False
+    return False
+
+
 @dataclass
 class _ActiveMobileSession:
     device_id: str
     websocket: Any
     session: Any
+
+
+class _ConnectionRateLimiter:
+    def __init__(self, *, max_active_per_ip: int = 8, max_attempts_per_minute: int = 30):
+        self._max_active = max_active_per_ip
+        self._max_attempts = max_attempts_per_minute
+        self._active: dict[str, int] = {}
+        self._attempts: dict[str, deque[float]] = {}
+        self._lock = asyncio.Lock()
+
+    @staticmethod
+    def _ip(websocket: Any) -> str | None:
+        remote = getattr(websocket, "remote_address", None)
+        if not isinstance(remote, tuple) or not remote:
+            return None
+        try:
+            return str(ipaddress.ip_address(remote[0]))
+        except ValueError:
+            return None
+
+    async def acquire(self, websocket: Any) -> str | None:
+        ip = self._ip(websocket)
+        if ip is None:
+            return None
+        now = time.monotonic()
+        async with self._lock:
+            if ip not in self._attempts and len(self._attempts) >= 1024:
+                for old_ip, history in list(self._attempts.items()):
+                    while history and now - history[0] >= 60.0:
+                        history.popleft()
+                    if not history and self._active.get(old_ip, 0) == 0:
+                        self._attempts.pop(old_ip, None)
+                    if len(self._attempts) < 1024:
+                        break
+                if len(self._attempts) >= 1024:
+                    return None
+            events = self._attempts.setdefault(ip, deque())
+            while events and now - events[0] >= 60.0:
+                events.popleft()
+            if self._active.get(ip, 0) >= self._max_active or len(events) >= self._max_attempts:
+                return None
+            events.append(now)
+            self._active[ip] = self._active.get(ip, 0) + 1
+            return ip
+
+    async def release(self, ip: str) -> None:
+        async with self._lock:
+            active = self._active.get(ip, 0)
+            if active <= 1:
+                self._active.pop(ip, None)
+            else:
+                self._active[ip] = active - 1
 
 
 class MobileGateway:
@@ -37,10 +110,14 @@ class MobileGateway:
         authorizer: MobileSessionAuthorizer,
         *,
         session_factory: Callable[..., Any] | None = None,
+        max_active_sessions: int = 8,
     ) -> None:
         self._hub = hub
         self._authorizer = authorizer
+        if not isinstance(max_active_sessions, int) or not 1 <= max_active_sessions <= 32:
+            raise ValueError("mobile session limit must be between 1 and 32")
         self._session_factory = session_factory
+        self._max_active_sessions = max_active_sessions
         self.mobile_sessions: set[Any] = set()
         self._active: dict[str, _ActiveMobileSession] = {}
         self._lock = asyncio.Lock()
@@ -75,6 +152,9 @@ class MobileGateway:
         if getattr(getattr(websocket, "request", None), "path", None) != _ROUTE:
             await websocket.close(1008, "mobile route only")
             return
+        if not _confidential_transport(websocket):
+            await websocket.close(1008, "secure transport required")
+            return
 
         session = None
         device_id = None
@@ -95,6 +175,8 @@ class MobileGateway:
                 async with self._lock:
                     if device_id in self._active:
                         raise ValueError("device already has an active session")
+                    if len(self._active) >= self._max_active_sessions:
+                        raise ValueError("mobile session capacity reached")
 
                 nonce = self._authorizer.issue_challenge(device_id, session_id)
                 await self._send(websocket, "auth.challenge", {"session_id": session_id, "nonce": nonce})
@@ -121,8 +203,12 @@ class MobileGateway:
                     raise ValueError("session.create required")
 
                 async with self._lock:
-                    if device_id in self._active or not self._authorizer.is_device_active(device_id):
-                        raise ValueError("device is no longer authorized")
+                    if (
+                        device_id in self._active
+                        or len(self._active) >= self._max_active_sessions
+                        or not self._authorizer.is_device_active(device_id)
+                    ):
+                        raise ValueError("device is no longer authorized or capacity is full")
                     session = self._new_session(websocket)
                     # Bind the Freefall session identifier to the challenge
                     # identifier. Never accept a client-provided owner proof.
@@ -197,22 +283,48 @@ class MobileGateway:
 
     async def revoke_device(self, device_id: str) -> None:
         """Revoke future auth and terminate this device's currently active socket."""
+        # Update authorization and snapshot the socket while holding the lock,
+        # but never await the network close handshake under the lock. The
+        # handler's finally block needs this same lock to unregister its session.
         async with self._lock:
             self._authorizer.revoke_device(device_id)
             active = self._active.get(device_id)
-            if active is not None:
-                await active.websocket.close(1008, "mobile device revoked")
+        if active is not None:
+            await active.websocket.close(1008, "mobile device revoked")
 
 
 
-def make_websocket_router(hub: Any, gateway: MobileGateway | None = None) -> Callable[[Any], Any]:
-    """Preserve the upstream desktop route; mobile is denied unless explicitly wired."""
+def make_websocket_router(
+    hub: Any,
+    gateway: MobileGateway | None = None,
+    admin_gateway: Any | None = None,
+    enrollment_gateway: Any | None = None,
+) -> Callable[[Any], Any]:
+    """Preserve desktop routing; mobile/admin routes are opt-in and fail closed."""
+    limiter = _ConnectionRateLimiter()
+
     async def route(websocket: Any) -> None:
         path = getattr(getattr(websocket, "request", None), "path", None)
+        # Preserve the upstream Freefall desktop route exactly: STARK's
+        # mobile-specific connection quotas must not cap existing desktop
+        # sessions or alter their reconnect behavior.
         if path == "/v1/session":
             await hub.websocket(websocket)
-        elif path == _ROUTE and gateway is not None:
-            await gateway(websocket)
-        else:
-            await websocket.close(1008, "route unavailable")
+            return
+
+        ip = await limiter.acquire(websocket)
+        if ip is None:
+            await websocket.close(1013, "connection rate limit")
+            return
+        try:
+            if path == _ROUTE and gateway is not None:
+                await gateway(websocket)
+            elif path == "/v1/mobile-admin" and admin_gateway is not None:
+                await admin_gateway(websocket)
+            elif path == "/v1/mobile-pairing" and enrollment_gateway is not None:
+                await enrollment_gateway(websocket)
+            else:
+                await websocket.close(1008, "route unavailable")
+        finally:
+            await limiter.release(ip)
     return route

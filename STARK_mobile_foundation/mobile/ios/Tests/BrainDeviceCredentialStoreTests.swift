@@ -15,9 +15,16 @@ struct BrainDeviceCredentialStoreTests {
         try store.save(first, account: account)
         try expect(try store.load(account: account) == first, "The stored credential did not round-trip.")
 
-        let replacement = Data(repeating: 0x52, count: 48)
+        let replacement = Data(repeating: 0x52, count: 32)
         try store.save(replacement, account: account)
         try expect(try store.load(account: account) == replacement, "Credential replacement failed.")
+
+        do {
+            try store.save(Data(repeating: 0, count: 48), account: account)
+            fatalError("Credentials longer than 256 bits must be rejected.")
+        } catch BrainDeviceCredentialError.invalidCredential {
+            // Expected.
+        }
 
         try store.delete(account: account)
         try expect(try store.load(account: account) == nil, "Deleted credential was still present.")

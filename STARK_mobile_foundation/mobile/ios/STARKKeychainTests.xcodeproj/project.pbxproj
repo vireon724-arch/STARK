@@ -1,0 +1,47 @@
+// !$*UTF8*$!
+{
+ archiveVersion = 1;
+ classes = {};
+ objectVersion = 56;
+ objects = {
+  A10000000000000000000001 = {isa = PBXBuildFile; fileRef = A20000000000000000000001; };
+  A10000000000000000000002 = {isa = PBXBuildFile; fileRef = A20000000000000000000002; };
+  A10000000000000000000003 = {isa = PBXBuildFile; fileRef = A20000000000000000000003; };
+  A10000000000000000000004 = {isa = PBXBuildFile; fileRef = A20000000000000000000004; };
+  A20000000000000000000001 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BrainDeviceCredentialStore.swift; sourceTree = "<group>"; };
+  A20000000000000000000002 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BrainOwnerTokenStore.swift; sourceTree = "<group>"; };
+  A20000000000000000000003 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = STARKKeychainTests.swift; sourceTree = "<group>"; };
+  A20000000000000000000004 = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = XCTest.framework; path = System/Library/Frameworks/XCTest.framework; sourceTree = SDKROOT; };
+  A20000000000000000000005 = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = STARKKeychainTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+  A30000000000000000000001 = {isa = PBXGroup; children = (A30000000000000000000002, A30000000000000000000003, A30000000000000000000004, A30000000000000000000005, B30000000000000000000001,); sourceTree = "<group>"; };
+  A30000000000000000000002 = {isa = PBXGroup; name = Sources; path = STARK/Sources; sourceTree = "<group>"; children = (A20000000000000000000001, A20000000000000000000002,); };
+  A30000000000000000000003 = {isa = PBXGroup; name = Tests; path = Tests; sourceTree = "<group>"; children = (A20000000000000000000003,); };
+  A30000000000000000000004 = {isa = PBXGroup; name = Frameworks; sourceTree = "<group>"; children = (A20000000000000000000004,); };
+  A30000000000000000000005 = {isa = PBXGroup; name = Products; sourceTree = "<group>"; children = (A20000000000000000000005, B20000000000000000000006,); };
+  B30000000000000000000001 = {isa = PBXGroup; name = HostSources; path = STARKKeychainTestHost; sourceTree = "<group>"; children = (B20000000000000000000001,); };
+  A40000000000000000000001 = {isa = PBXNativeTarget; buildConfigurationList = A50000000000000000000001; buildPhases = (A60000000000000000000001, A60000000000000000000002,); buildRules = (); dependencies = (A90000000000000000000001,); name = STARKKeychainTests; productName = STARKKeychainTests; productReference = A20000000000000000000005; productType = "com.apple.product-type.bundle.unit-test"; };
+  A40000000000000000000002 = {isa = PBXNativeTarget; buildConfigurationList = B50000000000000000000001; buildPhases = (B60000000000000000000001, B60000000000000000000002, B60000000000000000000003,); buildRules = (); dependencies = (); name = STARKKeychainTestHost; productName = STARKKeychainTestHost; productReference = B20000000000000000000006; productType = "com.apple.product-type.application"; };
+  A60000000000000000000001 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (A10000000000000000000001, A10000000000000000000002, A10000000000000000000003,); runOnlyForDeploymentPostprocessing = 0; };
+  A60000000000000000000002 = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (A10000000000000000000004,); runOnlyForDeploymentPostprocessing = 0; };
+  B60000000000000000000001 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (B10000000000000000000001,); runOnlyForDeploymentPostprocessing = 0; };
+  B60000000000000000000002 = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+  B60000000000000000000003 = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+  A90000000000000000000001 = {isa = PBXTargetDependency; target = A40000000000000000000002; targetProxy = A90000000000000000000002; };
+  A90000000000000000000002 = {isa = PBXContainerItemProxy; containerPortal = A70000000000000000000001; proxyType = 1; remoteGlobalIDString = A40000000000000000000002; remoteInfo = STARKKeychainTestHost; };
+  B10000000000000000000001 = {isa = PBXBuildFile; fileRef = B20000000000000000000001; };
+  B20000000000000000000001 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeychainTestHostApp.swift; sourceTree = "<group>"; };
+  B20000000000000000000006 = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = STARKKeychainTestHost.app; sourceTree = BUILT_PRODUCTS_DIR; };
+  A70000000000000000000001 = {isa = PBXProject; attributes = {BuildIndependentTargetsInParallel = 1; LastUpgradeCheck = 1600; TargetAttributes = {A40000000000000000000001 = {CreatedOnToolsVersion = 16.0; }; A40000000000000000000002 = {CreatedOnToolsVersion = 16.0; }; }; }; buildConfigurationList = C50000000000000000000001; compatibilityVersion = "Xcode 14.0"; developmentRegion = en; hasScannedForEncodings = 0; knownRegions = (en, Base,); mainGroup = A30000000000000000000001; productRefGroup = A30000000000000000000005; projectDirPath = ""; projectRoot = ""; targets = (A40000000000000000000001, A40000000000000000000002,); };
+  A80000000000000000000001 = {isa = XCBuildConfiguration; buildSettings = {CODE_SIGNING_ALLOWED = YES; CODE_SIGN_IDENTITY = "-"; GENERATE_INFOPLIST_FILE = YES; IPHONEOS_DEPLOYMENT_TARGET = 17.0; BUNDLE_LOADER = "$(TEST_HOST)"; PRODUCT_BUNDLE_IDENTIFIER = com.vireonlabs.stark.keychaintests; TEST_HOST = "$(BUILT_PRODUCTS_DIR)/STARKKeychainTestHost.app/STARKKeychainTestHost"; PRODUCT_NAME = "$(TARGET_NAME)"; SDKROOT = iphoneos; SUPPORTED_PLATFORMS = "iphoneos iphonesimulator"; SWIFT_VERSION = 5.0; TARGETED_DEVICE_FAMILY = "1,2"; }; name = Debug; };
+  A80000000000000000000002 = {isa = XCBuildConfiguration; buildSettings = {CODE_SIGNING_ALLOWED = YES; CODE_SIGN_IDENTITY = "-"; GENERATE_INFOPLIST_FILE = YES; IPHONEOS_DEPLOYMENT_TARGET = 17.0; BUNDLE_LOADER = "$(TEST_HOST)"; PRODUCT_BUNDLE_IDENTIFIER = com.vireonlabs.stark.keychaintests; TEST_HOST = "$(BUILT_PRODUCTS_DIR)/STARKKeychainTestHost.app/STARKKeychainTestHost"; PRODUCT_NAME = "$(TARGET_NAME)"; SDKROOT = iphoneos; SUPPORTED_PLATFORMS = "iphoneos iphonesimulator"; SWIFT_VERSION = 5.0; TARGETED_DEVICE_FAMILY = "1,2"; }; name = Release; };
+  A50000000000000000000001 = {isa = XCConfigurationList; buildConfigurations = (A80000000000000000000001, A80000000000000000000002,); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+  A50000000000000000000002 = {isa = XCConfigurationList; buildConfigurations = (A80000000000000000000001, A80000000000000000000002,); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+  B80000000000000000000001 = {isa = XCBuildConfiguration; buildSettings = {CODE_SIGNING_ALLOWED = YES; CODE_SIGN_IDENTITY = "-"; GENERATE_INFOPLIST_FILE = YES; INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES; INFOPLIST_KEY_UILaunchScreen_Generation = YES; IPHONEOS_DEPLOYMENT_TARGET = 17.0; PRODUCT_BUNDLE_IDENTIFIER = com.vireonlabs.stark.keychaintesthost; PRODUCT_NAME = "$(TARGET_NAME)"; SDKROOT = iphoneos; SUPPORTED_PLATFORMS = "iphoneos iphonesimulator"; SWIFT_VERSION = 5.0; TARGETED_DEVICE_FAMILY = "1,2"; }; name = Debug; };
+  B80000000000000000000002 = {isa = XCBuildConfiguration; buildSettings = {CODE_SIGNING_ALLOWED = YES; CODE_SIGN_IDENTITY = "-"; GENERATE_INFOPLIST_FILE = YES; INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES; INFOPLIST_KEY_UILaunchScreen_Generation = YES; IPHONEOS_DEPLOYMENT_TARGET = 17.0; PRODUCT_BUNDLE_IDENTIFIER = com.vireonlabs.stark.keychaintesthost; PRODUCT_NAME = "$(TARGET_NAME)"; SDKROOT = iphoneos; SUPPORTED_PLATFORMS = "iphoneos iphonesimulator"; SWIFT_VERSION = 5.0; TARGETED_DEVICE_FAMILY = "1,2"; }; name = Release; };
+  C80000000000000000000001 = {isa = XCBuildConfiguration; buildSettings = {IPHONEOS_DEPLOYMENT_TARGET = 17.0; SWIFT_VERSION = 5.0; }; name = Debug; };
+  C80000000000000000000002 = {isa = XCBuildConfiguration; buildSettings = {IPHONEOS_DEPLOYMENT_TARGET = 17.0; SWIFT_VERSION = 5.0; }; name = Release; };
+  C50000000000000000000001 = {isa = XCConfigurationList; buildConfigurations = (C80000000000000000000001, C80000000000000000000002,); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+  B50000000000000000000001 = {isa = XCConfigurationList; buildConfigurations = (B80000000000000000000001, B80000000000000000000002,); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+ };
+ rootObject = A70000000000000000000001;
+}

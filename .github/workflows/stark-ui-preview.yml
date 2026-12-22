@@ -1,0 +1,69 @@
+name: STARK native SwiftUI UI preview
+
+on:
+  pull_request:
+    paths:
+      - "STARK_mobile_foundation/mobile/ios/STARKPreview/**"
+      - "STARK_mobile_foundation/mobile/ios/STARKPreview.xcodeproj/**"
+      - "STARK_mobile_foundation/mobile/ios/STARK/Sources/**"
+      - ".github/workflows/stark-ui-preview.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: stark-ui-preview-${{ github.event.pull_request.head.ref || github.ref_name }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  simulator-ui:
+    runs-on: macos-15
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Select an available iPad simulator
+        id: simulator
+        shell: bash
+        run: |
+          set -euo pipefail
+          DEVICE_ID="$(xcrun simctl list devices available -j | python3 -c 'import json,sys; d=json.load(sys.stdin); xs=[x for group in d["devices"].values() for x in group if x.get("isAvailable") and x.get("name","").startswith("iPad")]; print(xs[0]["udid"] if xs else "")')"
+          if [ -z "$DEVICE_ID" ]; then
+            echo "No available iPad simulator runtime is installed on this runner." >&2
+            xcrun simctl list devices available
+            exit 1
+          fi
+          echo "device_id=$DEVICE_ID" >> "$GITHUB_OUTPUT"
+      - name: Build the native SwiftUI preview target
+        run: |
+          set -euo pipefail
+          xcodebuild build \
+            -project STARK_mobile_foundation/mobile/ios/STARKPreview.xcodeproj \
+            -scheme STARKPreview \
+            -configuration Debug \
+            -destination "platform=iOS Simulator,id=${{ steps.simulator.outputs.device_id }}" \
+            -derivedDataPath "$RUNNER_TEMP/STARKPreviewDerivedData" \
+            CODE_SIGNING_ALLOWED=NO
+      - name: Launch app and capture native SwiftUI screens
+        run: |
+          set -euo pipefail
+          DEVICE_ID="${{ steps.simulator.outputs.device_id }}"
+          APP="$RUNNER_TEMP/STARKPreviewDerivedData/Build/Products/Debug-iphonesimulator/STARKPreview.app"
+          mkdir -p "$RUNNER_TEMP/stark-ui-preview"
+          xcrun simctl boot "$DEVICE_ID" 2>/dev/null || true
+          xcrun simctl bootstatus "$DEVICE_ID" -b
+          xcrun simctl install "$DEVICE_ID" "$APP"
+          xcrun simctl launch "$DEVICE_ID" com.vireonlabs.stark.preview
+          sleep 3
+          xcrun simctl io "$DEVICE_ID" screenshot "$RUNNER_TEMP/stark-ui-preview/01-onboarding.png"
+          xcrun simctl terminate "$DEVICE_ID" com.vireonlabs.stark.preview || true
+          xcrun simctl launch "$DEVICE_ID" com.vireonlabs.stark.preview -stark.hasSeenLocalOnboarding YES
+          sleep 3
+          xcrun simctl io "$DEVICE_ID" screenshot "$RUNNER_TEMP/stark-ui-preview/02-home.png"
+      - name: Upload simulator screenshots
+        uses: actions/upload-artifact@v4
+        with:
+          name: stark-native-swiftui-preview
+          path: ${{ runner.temp }}/stark-ui-preview/*.png
+          if-no-files-found: error
+          retention-days: 7

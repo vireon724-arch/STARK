@@ -46,7 +46,7 @@ struct BrainDeviceCredentialStore {
         guard status == errSecSuccess, let data = result as? Data else {
             throw BrainDeviceCredentialError.keychainStatus(status)
         }
-        guard data.count >= 32 else {
+        guard data.count == 32 else {
             throw BrainDeviceCredentialError.invalidCredential
         }
         return data
@@ -66,7 +66,7 @@ struct BrainDeviceCredentialStore {
         guard !account.isEmpty, account.utf8.count <= 128 else {
             throw BrainDeviceCredentialError.invalidAccount
         }
-        guard credential.count >= 32 else {
+        guard credential.count == 32 else {
             throw BrainDeviceCredentialError.invalidCredential
         }
     }
@@ -91,7 +91,7 @@ enum BrainDeviceCredentialError: LocalizedError {
         case .invalidAccount:
             return "The mobile device credential account identifier is invalid."
         case .invalidCredential:
-            return "A mobile device credential must contain at least 256 bits."
+            return "A mobile device credential must be exactly 256 bits (32 bytes)."
         case .keychainStatus(let status):
             return "The iOS Keychain operation failed (status \(status))."
         }

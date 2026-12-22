@@ -84,15 +84,18 @@ class InMemoryMobilePairingAuthority:
             self._tickets[key] = _Ticket(self._clock() + self._ticket_ttl)
         return ticket
 
-    def request_pairing(self, ticket: str, device_name: str) -> None:
+    def request_pairing(self, ticket: str, device_name: str, device_id: str) -> None:
         key = self._ticket_key(ticket)
         if not isinstance(device_name, str) or not _NAME_RE.fullmatch(device_name.strip()):
             raise PairingStateError("invalid device name")
+        if not isinstance(device_id, str) or not _DEVICE_RE.fullmatch(device_id):
+            raise PairingStateError("invalid device identifier")
         with self._lock:
             record = self._tickets.get(key)
             if record is None or self._clock() >= record.expires_at or record.state != "issued":
                 raise PairingStateError("ticket expired, unknown, or already used")
             record.device_name = device_name.strip()
+            record.device_id = device_id
             record.state = "pending"
 
     def approve_pairing(self, ticket: str, device_id: str) -> None:
@@ -103,6 +106,8 @@ class InMemoryMobilePairingAuthority:
             record = self._tickets.get(key)
             if record is None or self._clock() >= record.expires_at or record.state != "pending":
                 raise PairingStateError("pairing request is not pending or has expired")
+            if record.device_id != device_id:
+                raise PairingStateError("pairing request is bound to another device")
             if device_id in self._devices:
                 raise PairingStateError("device identifier already exists")
             credential = self._random_bytes(32)
@@ -133,6 +138,7 @@ class InMemoryMobilePairingAuthority:
                     pending.append({
                         "request_id": request_id,
                         "device_name": record.device_name or "Unknown device",
+                        "device_id": record.device_id or "",
                     })
             return pending
 
@@ -146,6 +152,8 @@ class InMemoryMobilePairingAuthority:
             record = self._tickets.get(request_id)
             if record is None or self._clock() >= record.expires_at or record.state != "pending":
                 raise PairingStateError("pairing request is not pending or has expired")
+            if record.device_id != device_id:
+                raise PairingStateError("pairing request is bound to another device")
             if device_id in self._devices:
                 raise PairingStateError("device identifier already exists")
             credential = self._random_bytes(32)

@@ -11,6 +11,11 @@ protocol BrainSocket: AnyObject {
     func send(_ text: String) async throws
     func receive() async throws -> BrainSocketMessage
     func cancel()
+    var closeCode: Int? { get }
+}
+
+extension BrainSocket {
+    var closeCode: Int? { nil }
 }
 
 @MainActor
@@ -18,7 +23,9 @@ final class URLSessionBrainSocket: BrainSocket {
     private let task: URLSessionWebSocketTask
 
     init(url: URL) {
-        task = URLSession.shared.webSocketTask(with: url)
+        var request = URLRequest(url: url)
+        request.setValue("https://stark.local", forHTTPHeaderField: "Origin")
+        task = URLSession.shared.webSocketTask(with: request)
         task.resume()
     }
 
@@ -36,6 +43,11 @@ final class URLSessionBrainSocket: BrainSocket {
 
     func cancel() {
         task.cancel(with: .normalClosure, reason: nil)
+    }
+
+    var closeCode: Int? {
+        let code = task.closeCode
+        return code == .invalid ? nil : code.rawValue
     }
 }
 

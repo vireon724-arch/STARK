@@ -4,8 +4,10 @@ import Foundation
 final class FakeBrainSocket: BrainSocket {
     private(set) var sentMessages: [String] = []
     private(set) var wasCancelled = false
+    var closeCode: Int?
     private var queued: [BrainSocketMessage] = []
     private var waiter: CheckedContinuation<BrainSocketMessage, Error>?
+    private var pendingError: Error?
 
     func send(_ text: String) async throws {
         sentMessages.append(text)
@@ -13,6 +15,10 @@ final class FakeBrainSocket: BrainSocket {
 
     func receive() async throws -> BrainSocketMessage {
         if !queued.isEmpty { return queued.removeFirst() }
+        if let pendingError {
+            self.pendingError = nil
+            throw pendingError
+        }
         return try await withCheckedThrowingContinuation { continuation in
             waiter = continuation
         }
@@ -25,6 +31,15 @@ final class FakeBrainSocket: BrainSocket {
             waiter.resume(returning: message)
         } else {
             queued.append(message)
+        }
+    }
+
+    func failReceive(_ error: Error) {
+        if let waiter {
+            self.waiter = nil
+            waiter.resume(throwing: error)
+        } else {
+            pendingError = error
         }
     }
 
@@ -45,6 +60,10 @@ struct BrainConnectionIntegrationTests {
         await testHandshakeTimeoutCancelsSocket()
         await testUnpairedDeviceFailsClosed()
         await testReconnectUsesFreshTransport()
+        await testAutomaticReconnectAfterTransientDrop()
+        await testPolicyCloseStopsAutomaticReconnect()
+        await testBackgroundSuspendAndForegroundResume()
+        await testManualDisconnectCancelsPendingReconnect()
         print("STARK BrainConnection integration tests passed.")
     }
 
@@ -155,6 +174,140 @@ struct BrainConnectionIntegrationTests {
         expect(!second.wasCancelled, "Second transport should remain active.")
         connection.disconnect()
         await secondConnect.value
+    }
+
+    private static func testAutomaticReconnectAfterTransientDrop() async {
+        let first = FakeBrainSocket()
+        let second = FakeBrainSocket()
+        var count = 0
+        let connection = BrainConnection(
+            handshakeTimeoutNanoseconds: 2_000_000_000,
+            reconnectBaseNanoseconds: 10_000_000,
+            maximumReconnectAttempts: 2,
+            deviceID: "ipad-device-auto-reconnect",
+            credentialProvider: { _ in Data((0..<32).map(UInt8.init)) },
+            socketFactory: { _ in
+                count += 1
+                return count == 1 ? first : second
+            }
+        )
+
+        await connection.connect(to: "wss://brain.example.com/v1/mobile-session")
+        await waitUntil("Initial secure remote transport did not start") { !first.sentMessages.isEmpty }
+        let firstSession = (decode(first.sentMessages[0])["data"] as? [String: Any])?["session_id"] as? String ?? ""
+        first.push(#"{"type":"auth.challenge","data":{"session_id":"\#(firstSession)","nonce":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}}"#)
+        await waitUntil("Initial remote auth proof was not sent") { first.sentMessages.count >= 3 }
+        first.push(#"{"type":"session.created","id":"auto-first","ts":1,"session":"\#(firstSession)","data":{"session":"\#(firstSession)","brain":"fake-brain"}}"#)
+        await waitUntil("Initial remote session did not connect") { connection.isConnected }
+
+        first.failReceive(URLError(.networkConnectionLost))
+        await waitUntil("Automatic reconnect did not create a fresh transport") { !second.sentMessages.isEmpty }
+        let secondSession = (decode(second.sentMessages[0])["data"] as? [String: Any])?["session_id"] as? String ?? ""
+        expect(secondSession != firstSession, "Reconnect must use a fresh session identifier.")
+        second.push(#"{"type":"auth.challenge","data":{"session_id":"\#(secondSession)","nonce":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}}"#)
+        await waitUntil("Reconnect auth proof was not sent") { second.sentMessages.count >= 3 }
+        second.push(#"{"type":"session.created","id":"auto-second","ts":2,"session":"\#(secondSession)","data":{"session":"\#(secondSession)","brain":"fake-brain"}}"#)
+        await waitUntil("Automatic reconnect did not complete") { connection.isConnected && connection.status == "Connected · Dry-run only" }
+        expect(first.wasCancelled, "Failed transport should be cancelled.")
+        expect(!second.wasCancelled, "Recovered transport should remain active.")
+        connection.disconnect()
+        expect(second.wasCancelled, "Manual disconnect should cancel recovered transport.")
+    }
+
+    private static func testPolicyCloseStopsAutomaticReconnect() async {
+        let first = FakeBrainSocket()
+        var count = 0
+        let connection = BrainConnection(
+            handshakeTimeoutNanoseconds: 2_000_000_000,
+            reconnectBaseNanoseconds: 10_000_000,
+            maximumReconnectAttempts: 3,
+            deviceID: "ipad-device-revoked",
+            credentialProvider: { _ in Data((0..<32).map(UInt8.init)) },
+            socketFactory: { _ in
+                count += 1
+                return first
+            }
+        )
+        await connection.connect(to: "ws://localhost:8765/v1/mobile-session")
+        await waitUntil("Policy-close test transport did not start") { !first.sentMessages.isEmpty }
+        let session = (decode(first.sentMessages[0])["data"] as? [String: Any])?["session_id"] as? String ?? ""
+        first.push(#"{"type":"auth.challenge","data":{"session_id":"\#(session)","nonce":"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"}}"#)
+        await waitUntil("Policy-close test proof was not sent") { first.sentMessages.count >= 3 }
+        first.push(#"{"type":"session.created","id":"policy-event","ts":1,"session":"\#(session)","data":{"session":"\#(session)","brain":"fake-brain"}}"#)
+        await waitUntil("Policy-close test did not connect") { connection.isConnected }
+
+        first.closeCode = 1008
+        first.failReceive(URLError(.networkConnectionLost))
+        await waitUntil("Policy close was not handled") { connection.status.contains("Connection ended") }
+        try? await Task.sleep(nanoseconds: 80_000_000)
+        expect(count == 1, "Policy close (revoked/denied) must not trigger automatic reconnect.")
+        connection.disconnect()
+    }
+
+    private static func testBackgroundSuspendAndForegroundResume() async {
+        let first = FakeBrainSocket()
+        let second = FakeBrainSocket()
+        var count = 0
+        let connection = BrainConnection(
+            handshakeTimeoutNanoseconds: 2_000_000_000,
+            deviceID: "ipad-device-lifecycle",
+            credentialProvider: { _ in Data((0..<32).map(UInt8.init)) },
+            socketFactory: { _ in
+                count += 1
+                return count == 1 ? first : second
+            }
+        )
+
+        await connection.connect(to: "wss://brain.example.com/v1/mobile-session")
+        await waitUntil("Foreground test transport did not start") { !first.sentMessages.isEmpty }
+        let firstSession = (decode(first.sentMessages[0])["data"] as? [String: Any])?["session_id"] as? String ?? ""
+        first.push(#"{"type":"auth.challenge","data":{"session_id":"\#(firstSession)","nonce":"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"}}"#)
+        await waitUntil("Foreground test proof was not sent") { first.sentMessages.count >= 3 }
+        first.push(#"{"type":"session.created","id":"lifecycle-first","ts":1,"session":"\#(firstSession)","data":{"session":"\#(firstSession)","brain":"fake-brain"}}"#)
+        await waitUntil("Foreground test did not connect") { connection.isConnected }
+
+        connection.suspendForBackground()
+        expect(!connection.isConnected, "Background suspension must close the mobile session.")
+        expect(first.wasCancelled, "Background suspension must cancel the previous transport.")
+        connection.resumeAfterForeground()
+        await waitUntil("Foreground resume did not create a fresh transport") { !second.sentMessages.isEmpty }
+        let secondSession = (decode(second.sentMessages[0])["data"] as? [String: Any])?["session_id"] as? String ?? ""
+        expect(secondSession != firstSession, "Foreground resume must use a fresh session identifier.")
+        second.push(#"{"type":"auth.challenge","data":{"session_id":"\#(secondSession)","nonce":"eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"}}"#)
+        await waitUntil("Foreground resume proof was not sent") { second.sentMessages.count >= 3 }
+        second.push(#"{"type":"session.created","id":"lifecycle-second","ts":2,"session":"\#(secondSession)","data":{"session":"\#(secondSession)","brain":"fake-brain"}}"#)
+        await waitUntil("Foreground resume did not reconnect") { connection.isConnected }
+        connection.disconnect()
+    }
+
+    private static func testManualDisconnectCancelsPendingReconnect() async {
+        let first = FakeBrainSocket()
+        var count = 0
+        let connection = BrainConnection(
+            handshakeTimeoutNanoseconds: 2_000_000_000,
+            reconnectBaseNanoseconds: 150_000_000,
+            maximumReconnectAttempts: 3,
+            deviceID: "ipad-device-manual-cancel",
+            credentialProvider: { _ in Data((0..<32).map(UInt8.init)) },
+            socketFactory: { _ in
+                count += 1
+                return first
+            }
+        )
+        await connection.connect(to: "wss://brain.example.com/v1/mobile-session")
+        await waitUntil("Manual-cancel transport did not start") { !first.sentMessages.isEmpty }
+        let session = (decode(first.sentMessages[0])["data"] as? [String: Any])?["session_id"] as? String ?? ""
+        first.push(#"{"type":"auth.challenge","data":{"session_id":"\#(session)","nonce":"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"}}"#)
+        await waitUntil("Manual-cancel proof was not sent") { first.sentMessages.count >= 3 }
+        first.push(#"{"type":"session.created","id":"manual-cancel","ts":1,"session":"\#(session)","data":{"session":"\#(session)","brain":"fake-brain"}}"#)
+        await waitUntil("Manual-cancel test did not connect") { connection.isConnected }
+
+        first.failReceive(URLError(.networkConnectionLost))
+        await waitUntil("Reconnect was not scheduled") { connection.isReconnecting }
+        connection.disconnect()
+        try? await Task.sleep(nanoseconds: 250_000_000)
+        expect(count == 1, "Manual disconnect must cancel a pending reconnect.")
+        expect(!connection.isReconnecting && !connection.isConnected, "Manual disconnect must clear reconnect state.")
     }
 
     private static func decode(_ text: String) -> [String: Any] {
