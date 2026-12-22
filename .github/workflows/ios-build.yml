@@ -5,6 +5,8 @@ on:
     paths:
       - "STARK_mobile_foundation/mobile/ios/**"
       - "STARK_mobile_foundation/brain/**"
+      - "STARK_mobile_foundation/cloud/**"
+      - "STARK_mobile_foundation/docs/INTEGRATIONS_SETUP.md"
       - ".github/workflows/ios-build.yml"
   push:
     branches:
@@ -23,6 +25,24 @@ permissions:
   contents: read
 
 jobs:
+  cloud-gateway:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install cloud gateway dependencies
+        run: |
+          python -m pip install --disable-pip-version-check -r STARK_mobile_foundation/cloud/requirements.txt
+      - name: Compile cloud gateway
+        working-directory: STARK_mobile_foundation/cloud
+        run: python -m compileall -q app.py test_app.py
+      - name: Run cloud gateway validation tests
+        working-directory: STARK_mobile_foundation/cloud
+        run: python -m unittest -v test_app
+
   host-macos:
     runs-on: macos-15
     timeout-minutes: 20
