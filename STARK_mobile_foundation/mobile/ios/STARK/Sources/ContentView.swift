@@ -228,6 +228,20 @@ struct ContentView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(8)
                     .background(.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: 8))
+                Text("\(screenSession.regions.count) located text regions · on-device OCR")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                ForEach(Array(screenSession.regions.prefix(3))) { region in
+                    HStack(alignment: .top, spacing: 8) {
+                        Text(region.text)
+                            .font(.caption2)
+                            .lineLimit(1)
+                        Spacer(minLength: 4)
+                        Text("\(Int(region.confidence * 100))% · x \(Int(region.x * 100))%")
+                            .font(.caption2.monospacedDigit())
+                            .foregroundStyle(.secondary)
+                    }
+                }
                 Button("Add latest screen text to draft") {
                     let prefix = "\n\n[Latest screen text — extracted on this iPad; review before sending]\n"
                     draft = String((draft + prefix + screenSession.latestText).prefix(4_000))
