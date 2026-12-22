@@ -66,7 +66,9 @@ final class ScreenBroadcastSession: ObservableObject {
               size.intValue <= 8_192,
               let data = try? Data(contentsOf: url, options: .mappedIfSafe),
               let snapshot = try? JSONDecoder().decode(OCRSnapshot.self, from: data),
-              snapshot.version == 1 else {
+              snapshot.version == 1,
+              snapshot.capturedAt > 0,
+              snapshot.capturedAt <= Date().timeIntervalSince1970 + 5 else {
             if let lastFrameAt, Date().timeIntervalSince(lastFrameAt) > 3 {
                 latestText = ""
                 regions = []
@@ -78,7 +80,17 @@ final class ScreenBroadcastSession: ObservableObject {
         }
 
         lastModifiedAt = modified
-        regions = Array(snapshot.regions.prefix(32))
+        regions = Array(snapshot.regions.filter { region in
+            region.x.isFinite && region.y.isFinite &&
+            region.width.isFinite && region.height.isFinite &&
+            region.confidence.isFinite &&
+            region.x >= 0 && region.y >= 0 &&
+            region.width > 0 && region.height > 0 &&
+            region.x + region.width <= 1.001 &&
+            region.y + region.height <= 1.001 &&
+            region.confidence >= 0 && region.confidence <= 1 &&
+            region.text.count <= 320
+        }.prefix(32))
         latestText = String(regions.map(\.text).joined(separator: "\n").prefix(4_000))
         lastFrameAt = Date(timeIntervalSince1970: snapshot.capturedAt)
         status = regions.isEmpty
