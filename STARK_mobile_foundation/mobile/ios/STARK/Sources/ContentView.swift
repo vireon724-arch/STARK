@@ -21,6 +21,7 @@ struct ContentView: View {
     @State private var recognitionRequest: SFSpeechAudioBufferRecognitionRequest?
     @State private var recognitionTask: SFSpeechRecognitionTask?
     @State private var isListening = false
+    @State private var isAudioTapInstalled = false
     @State private var voiceInputStatus: String?
     @State private var selectedPhoto: PhotosPickerItem?
     @State private var photoImportStatus: String?
@@ -438,9 +439,10 @@ struct ContentView: View {
         input.installTap(onBus: 0, bufferSize: 1_024, format: format) { buffer, _ in
             request.append(buffer)
         }
+        isAudioTapInstalled = true
 
         do {
-            try AVAudioSession.sharedInstance().setCategory(.record, mode: .measurement, options: .duckOthers)
+            try AVAudioSession.sharedInstance().setCategory(.record, mode: .measurement)
             try AVAudioSession.sharedInstance().setActive(true)
             audioEngine.prepare()
             try audioEngine.start()
@@ -470,7 +472,10 @@ struct ContentView: View {
         if audioEngine.isRunning {
             audioEngine.stop()
         }
-        audioEngine.inputNode.removeTap(onBus: 0)
+        if isAudioTapInstalled {
+            audioEngine.inputNode.removeTap(onBus: 0)
+            isAudioTapInstalled = false
+        }
         recognitionRequest?.endAudio()
         recognitionTask?.cancel()
         recognitionTask = nil
