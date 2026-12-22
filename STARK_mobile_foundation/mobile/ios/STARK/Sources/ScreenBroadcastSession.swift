@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 import Vision
 import UIKit
@@ -44,6 +45,12 @@ final class ScreenBroadcastSession: ObservableObject {
               let size = attributes[.size] as? NSNumber,
               size.intValue > 0, size.intValue <= 1_500_000,
               let data = try? Data(contentsOf: url, options: .mappedIfSafe) else {
+            if let lastFrameAt, Date().timeIntervalSince(lastFrameAt) > 3 {
+                latestText = ""
+                status = "No recent screen frames · broadcast may have stopped"
+                self.lastFrameAt = nil
+                lastModifiedAt = nil
+            }
             return
         }
 
