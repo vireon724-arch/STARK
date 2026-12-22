@@ -5,6 +5,8 @@ on:
     paths:
       - "STARK_mobile_foundation/mobile/ios/**"
       - "STARK_mobile_foundation/brain/**"
+      - "STARK_mobile_foundation/cloud/**"
+      - "STARK_mobile_foundation/docs/INTEGRATIONS_SETUP.md"
       - ".github/workflows/ios-build.yml"
   push:
     branches:
@@ -17,7 +19,7 @@ on:
 
 concurrency:
   group: stark-ios-${{ github.event_name }}-${{ github.event.pull_request.head.ref || github.ref_name }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 permissions:
   contents: read
@@ -227,6 +229,18 @@ jobs:
             -destination 'generic/platform=iOS' \
             -derivedDataPath "$RUNNER_TEMP/STARKDerivedData" \
             CODE_SIGNING_ALLOWED=NO
+
+      - name: Validate microphone, speech, and camera privacy prompts
+        run: |
+          set -euo pipefail
+          for CONFIG in Debug Release; do
+            APP="$RUNNER_TEMP/STARKDerivedData/Build/Products/${CONFIG}-iphoneos/STARK.app"
+            for KEY in NSCameraUsageDescription NSMicrophoneUsageDescription NSSpeechRecognitionUsageDescription; do
+              VALUE="$(/usr/libexec/PlistBuddy -c "Print :${KEY}" "$APP/Info.plist")"
+              test -n "$VALUE"
+              echo "$CONFIG: $KEY is present"
+            done
+          done
 
       - name: Validate bundled app privacy manifests
         run: |

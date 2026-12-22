@@ -1,5 +1,9 @@
 import SwiftUI
 import UIKit
+import AVFoundation
+import Speech
+import PhotosUI
+import Vision
 
 struct ContentView: View {
     @Environment(\.scenePhase) private var scenePhase
@@ -11,6 +15,17 @@ struct ContentView: View {
     @State private var showPairingAdmin = false
     @State private var showRemoteBrain = false
     @State private var showClearConfirmation = false
+    @State private var speechSynthesizer = AVSpeechSynthesizer()
+    @State private var audioEngine = AVAudioEngine()
+    @State private var speechRecognizer = SFSpeechRecognizer(locale: Locale.current)
+    @State private var recognitionRequest: SFSpeechAudioBufferRecognitionRequest?
+    @State private var recognitionTask: SFSpeechRecognitionTask?
+    @State private var isListening = false
+    @State private var isAudioTapInstalled = false
+    @State private var voiceInputStatus: String?
+    @State private var selectedPhoto: PhotosPickerItem?
+    @State private var photoImportStatus: String?
+    @State private var showCameraCapture = false
 
     var body: some View {
         NavigationStack {
@@ -194,6 +209,21 @@ struct ContentView: View {
                                 .font(line.kind == .system ? .caption : .body)
                                 .padding(12)
                                 .background(background(for: line.kind), in: RoundedRectangle(cornerRadius: 14))
+                            if line.kind == .assistant {
+                                Button {
+                                    if speechSynthesizer.isSpeaking {
+                                        speechSynthesizer.stopSpeaking(at: .immediate)
+                                    } else {
+                                        speak(line.text)
+                                    }
+                                } label: {
+                                    Image(systemName: speechSynthesizer.isSpeaking ? "stop.circle" : "speaker.wave.2")
+                                        .font(.title3)
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityLabel(speechSynthesizer.isSpeaking ? "Stop speaking" : "Speak response")
+                                .accessibilityHint("Reads this assistant response aloud using the iPad's system voice.")
+                            }
                             if line.kind != .user { Spacer(minLength: 36) }
                         }
                         .id(line.id)
@@ -231,8 +261,44 @@ struct ContentView: View {
     }
 
     private var composer: some View {
-        HStack(alignment: .bottom, spacing: 10) {
-            TextField("Message STARK…", text: $draft, axis: .vertical)
+        VStack(alignment: .leading, spacing: 5) {
+            HStack(alignment: .bottom, spacing: 10) {
+                PhotosPicker(selection: $selectedPhoto, matching: .images, photoLibrary: .shared()) {
+                    Image(systemName: "photo")
+                        .font(.title3)
+                }
+                .accessibilityLabel("Choose a photo or screenshot for on-device text extraction")
+                .disabled(!brain.isReady || brain.isGenerating)
+                .onChange(of: selectedPhoto) { _, item in
+                    guard let item else { return }
+                    Task { await extractText(from: item) }
+                }
+                Button {
+                    guard UIImagePickerController.isSourceTypeAvailable(.camera) else {
+                        photoImportStatus = "Camera is unavailable on this device."
+                        return
+                    }
+                    showCameraCapture = true
+                } label: {
+                    Image(systemName: "camera")
+                        .font(.title3)
+                }
+                .accessibilityLabel("Capture a photo for on-device text extraction")
+                .disabled(!brain.isReady || brain.isGenerating)
+                Button {
+                    if isListening {
+                        stopListening()
+                    } else {
+                        startListening()
+                    }
+                } label: {
+                    Image(systemName: isListening ? "stop.circle.fill" : "mic.circle")
+                        .font(.title)
+                }
+                .accessibilityLabel(isListening ? "Stop voice input" : "Start voice input")
+                .accessibilityHint("Uses on-device speech recognition when supported.")
+                .disabled(!brain.isReady || brain.isGenerating)
+                TextField("Message STARK…", text: $draft, axis: .vertical)
                 .lineLimit(1...4)
                 .textFieldStyle(.roundedBorder)
                 .accessibilityLabel("Message STARK")
@@ -245,9 +311,30 @@ struct ContentView: View {
             } label: {
                 Image(systemName: "arrow.up.circle.fill").font(.title)
             }
-            .disabled(!brain.isReady || brain.isGenerating || !canSendDraft)
+                .disabled(!brain.isReady || brain.isGenerating || !canSendDraft)
+            }
+            if let voiceInputStatus {
+                Text(voiceInputStatus)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            if let photoImportStatus {
+                Text(photoImportStatus)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
         }
         .padding()
+        .onDisappear { stopListening() }
+        .sheet(isPresented: $showCameraCapture) {
+            CameraCaptureView(
+                onImage: { image in
+                    showCameraCapture = false
+                    Task { await extractText(from: image) }
+                },
+                onCancel: { showCameraCapture = false }
+            )
+        }
         .overlay(alignment: .topLeading) {
             if draft.lengthOfBytes(using: .utf8) > 4_000 {
                 Text("Message exceeds the 4,000-byte local input limit.")
@@ -259,9 +346,151 @@ struct ContentView: View {
         }
     }
 
+    private func extractText(from item: PhotosPickerItem) async {
+        photoImportStatus = "Reading selected image on this iPad…"
+        do {
+            guard let data = try await item.loadTransferable(type: Data.self) else {
+                photoImportStatus = "Selected image could not be loaded."
+                return
+            }
+            await extractText(from: data)
+        } catch {
+            photoImportStatus = "Could not read image: \(error.localizedDescription)"
+        }
+    }
+
+    private func extractText(from image: UIImage) async {
+        guard let data = image.jpegData(compressionQuality: 0.82) else {
+            photoImportStatus = "Camera image could not be prepared."
+            return
+        }
+        await extractText(from: data)
+    }
+
+    private func extractText(from data: Data) async {
+        guard data.count <= 20_000_000 else {
+            photoImportStatus = "Image exceeds the 20 MB limit."
+            return
+        }
+        photoImportStatus = "Reading image on this iPad…"
+        do {
+            let request = VNRecognizeTextRequest()
+            request.recognitionLevel = .accurate
+            request.usesLanguageCorrection = true
+            request.automaticallyDetectsLanguage = true
+            try VNImageRequestHandler(data: data).perform([request])
+            let lines = (request.results ?? []).compactMap {
+                $0.topCandidates(1).first?.string
+            }
+            guard !lines.isEmpty else {
+                photoImportStatus = "No readable text found. This build extracts text; it does not interpret objects or scenes."
+                return
+            }
+            let extracted = lines.joined(separator: "\n")
+            let prefix = "\n\n[Text extracted on-device from selected image — review before sending]\n"
+            let combined = draft + prefix + extracted
+            draft = String(combined.prefix(4_000))
+            photoImportStatus = "Text extracted locally. Review the draft before sending it to Local Brain."
+        } catch {
+            photoImportStatus = "Could not read image: \(error.localizedDescription)"
+        }
+    }
+
+    private func startListening() {
+        guard let speechRecognizer, speechRecognizer.isAvailable,
+              speechRecognizer.supportsOnDeviceRecognition else {
+            voiceInputStatus = "On-device speech recognition is unavailable for the current language."
+            return
+        }
+
+        SFSpeechRecognizer.requestAuthorization { authorization in
+            guard authorization == .authorized else {
+                DispatchQueue.main.async {
+                    voiceInputStatus = "Speech recognition permission was not granted."
+                }
+                return
+            }
+
+            AVAudioApplication.requestRecordPermission { granted in
+                guard granted else {
+                    DispatchQueue.main.async {
+                        voiceInputStatus = "Microphone permission was not granted."
+                    }
+                    return
+                }
+                DispatchQueue.main.async {
+                    beginOnDeviceRecognition(using: speechRecognizer)
+                }
+            }
+        }
+    }
+
+    private func beginOnDeviceRecognition(using recognizer: SFSpeechRecognizer) {
+        stopListening()
+        let request = SFSpeechAudioBufferRecognitionRequest()
+        request.shouldReportPartialResults = true
+        request.requiresOnDeviceRecognition = true
+        recognitionRequest = request
+
+        let input = audioEngine.inputNode
+        let format = input.outputFormat(forBus: 0)
+        input.installTap(onBus: 0, bufferSize: 1_024, format: format) { buffer, _ in
+            request.append(buffer)
+        }
+        isAudioTapInstalled = true
+
+        do {
+            try AVAudioSession.sharedInstance().setCategory(.record, mode: .measurement)
+            try AVAudioSession.sharedInstance().setActive(true)
+            audioEngine.prepare()
+            try audioEngine.start()
+            isListening = true
+            voiceInputStatus = "Listening on this iPad…"
+            recognitionTask = recognizer.recognitionTask(with: request) { result, error in
+                DispatchQueue.main.async {
+                    if let result {
+                        draft = String(result.bestTranscription.formattedString.prefix(4_000))
+                    }
+                    if let error {
+                        voiceInputStatus = "Voice input stopped: \(error.localizedDescription)"
+                        stopListening()
+                    } else if result?.isFinal == true {
+                        voiceInputStatus = "Voice input ready."
+                        stopListening()
+                    }
+                }
+            }
+        } catch {
+            voiceInputStatus = "Could not start microphone: \(error.localizedDescription)"
+            stopListening()
+        }
+    }
+
+    private func stopListening() {
+        if audioEngine.isRunning {
+            audioEngine.stop()
+        }
+        if isAudioTapInstalled {
+            audioEngine.inputNode.removeTap(onBus: 0)
+            isAudioTapInstalled = false
+        }
+        recognitionRequest?.endAudio()
+        recognitionTask?.cancel()
+        recognitionTask = nil
+        recognitionRequest = nil
+        isListening = false
+        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+    }
+
     private var canSendDraft: Bool {
         let clean = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         return !clean.isEmpty && clean.lengthOfBytes(using: .utf8) <= 4_000
+    }
+
+    private func speak(_ text: String) {
+        let utterance = AVSpeechUtterance(string: text)
+        utterance.rate = AVSpeechUtteranceDefaultSpeechRate
+        speechSynthesizer.speak(utterance)
     }
 
     private func background(for kind: ChatLine.Kind) -> Color {
@@ -271,4 +500,46 @@ struct ContentView: View {
         case .system: return .orange.opacity(0.10)
         }
     }
+
+private struct CameraCaptureView: UIViewControllerRepresentable {
+    let onImage: (UIImage) -> Void
+    let onCancel: () -> Void
+
+    func makeUIViewController(context: Context) -> UIImagePickerController {
+        let picker = UIImagePickerController()
+        picker.sourceType = .camera
+        picker.allowsEditing = false
+        picker.delegate = context.coordinator
+        return picker
+    }
+
+    func updateUIViewController(_ uiViewController: UIImagePickerController, context: Context) {}
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(onImage: onImage, onCancel: onCancel)
+    }
+
+    final class Coordinator: NSObject, UINavigationControllerDelegate, UIImagePickerControllerDelegate {
+        private let onImage: (UIImage) -> Void
+        private let onCancel: () -> Void
+
+        init(onImage: @escaping (UIImage) -> Void, onCancel: @escaping () -> Void) {
+            self.onImage = onImage
+            self.onCancel = onCancel
+        }
+
+        func imagePickerController(_ picker: UIImagePickerController,
+                                   didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey: Any]) {
+            if let image = info[.originalImage] as? UIImage {
+                onImage(image)
+            } else {
+                onCancel()
+            }
+        }
+
+        func imagePickerControllerDidCancel(_ picker: UIImagePickerController) {
+            onCancel()
+        }
+    }
+}
 }
