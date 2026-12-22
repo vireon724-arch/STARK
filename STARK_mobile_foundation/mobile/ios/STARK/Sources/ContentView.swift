@@ -24,6 +24,7 @@ struct ContentView: View {
     @State private var voiceInputStatus: String?
     @State private var selectedPhoto: PhotosPickerItem?
     @State private var photoImportStatus: String?
+    @State private var showCameraCapture = false
 
     var body: some View {
         NavigationStack {
@@ -265,12 +266,24 @@ struct ContentView: View {
                     Image(systemName: "photo")
                         .font(.title3)
                 }
-                .accessibilityLabel("Choose a photo for on-device text extraction")
+                .accessibilityLabel("Choose a photo or screenshot for on-device text extraction")
                 .disabled(!brain.isReady || brain.isGenerating)
                 .onChange(of: selectedPhoto) { _, item in
                     guard let item else { return }
                     Task { await extractText(from: item) }
                 }
+                Button {
+                    guard UIImagePickerController.isSourceTypeAvailable(.camera) else {
+                        photoImportStatus = "Camera is unavailable on this device."
+                        return
+                    }
+                    showCameraCapture = true
+                } label: {
+                    Image(systemName: "camera")
+                        .font(.title3)
+                }
+                .accessibilityLabel("Capture a photo for on-device text extraction")
+                .disabled(!brain.isReady || brain.isGenerating)
                 Button {
                     if isListening {
                         stopListening()
@@ -314,6 +327,15 @@ struct ContentView: View {
         }
         .padding()
         .onDisappear { stopListening() }
+        .sheet(isPresented: $showCameraCapture) {
+            CameraCaptureView(
+                onImage: { image in
+                    showCameraCapture = false
+                    Task { await extractText(from: image) }
+                },
+                onCancel: { showCameraCapture = false }
+            )
+        }
         .overlay(alignment: .topLeading) {
             if draft.lengthOfBytes(using: .utf8) > 4_000 {
                 Text("Message exceeds the 4,000-byte local input limit.")
@@ -328,11 +350,31 @@ struct ContentView: View {
     private func extractText(from item: PhotosPickerItem) async {
         photoImportStatus = "Reading selected image on this iPad…"
         do {
-            guard let data = try await item.loadTransferable(type: Data.self),
-                  data.count <= 20_000_000 else {
-                photoImportStatus = "Image could not be loaded or exceeds the 20 MB limit."
+            guard let data = try await item.loadTransferable(type: Data.self) else {
+                photoImportStatus = "Selected image could not be loaded."
                 return
             }
+            await extractText(from: data)
+        } catch {
+            photoImportStatus = "Could not read image: \(error.localizedDescription)"
+        }
+    }
+
+    private func extractText(from image: UIImage) async {
+        guard let data = image.jpegData(compressionQuality: 0.82) else {
+            photoImportStatus = "Camera image could not be prepared."
+            return
+        }
+        await extractText(from: data)
+    }
+
+    private func extractText(from data: Data) async {
+        guard data.count <= 20_000_000 else {
+            photoImportStatus = "Image exceeds the 20 MB limit."
+            return
+        }
+        photoImportStatus = "Reading image on this iPad…"
+        do {
             let request = VNRecognizeTextRequest()
             request.recognitionLevel = .accurate
             request.usesLanguageCorrection = true
@@ -455,4 +497,46 @@ struct ContentView: View {
         case .system: return .orange.opacity(0.10)
         }
     }
+
+private struct CameraCaptureView: UIViewControllerRepresentable {
+    let onImage: (UIImage) -> Void
+    let onCancel: () -> Void
+
+    func makeUIViewController(context: Context) -> UIImagePickerController {
+        let picker = UIImagePickerController()
+        picker.sourceType = .camera
+        picker.allowsEditing = false
+        picker.delegate = context.coordinator
+        return picker
+    }
+
+    func updateUIViewController(_ uiViewController: UIImagePickerController, context: Context) {}
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(onImage: onImage, onCancel: onCancel)
+    }
+
+    final class Coordinator: NSObject, UINavigationControllerDelegate, UIImagePickerControllerDelegate {
+        private let onImage: (UIImage) -> Void
+        private let onCancel: () -> Void
+
+        init(onImage: @escaping (UIImage) -> Void, onCancel: @escaping () -> Void) {
+            self.onImage = onImage
+            self.onCancel = onCancel
+        }
+
+        func imagePickerController(_ picker: UIImagePickerController,
+                                   didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey: Any]) {
+            if let image = info[.originalImage] as? UIImage {
+                onImage(image)
+            } else {
+                onCancel()
+            }
+        }
+
+        func imagePickerControllerDidCancel(_ picker: UIImagePickerController) {
+            onCancel()
+        }
+    }
+}
 }
