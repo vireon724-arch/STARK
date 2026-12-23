@@ -7,6 +7,12 @@ private struct STARKPendingShare: Identifiable {
 }
 
 struct ToolPermissionsView: View {
+    let initialRequest: STARKToolActionRequest?
+
+    init(initialRequest: STARKToolActionRequest? = nil) {
+        self.initialRequest = initialRequest
+    }
+
     @State private var linkDraft = ""
     @State private var searchDraft = ""
     @State private var copyDraft = ""
@@ -127,15 +133,28 @@ struct ToolPermissionsView: View {
                     }
                 }
 
+                Section("Chat command shortcuts") {
+                    Text("search web for JEE Advanced syllabus")
+                    Text("open https://www.youtube.com")
+                    Text("copy text: your exact text")
+                    Text("share text: your message")
+                    Text("These exact prefixes are recognized locally in the chat composer. All matching commands open the same confirmation screen.")
+                }
+
                 Section("Platform and safety limits") {
                     Text("Every action shows its exact URL, search query, or text and requires a separate confirmation. Approval expires after 30 seconds and can be consumed once.")
                     Text("Opening an HTTPS universal link can launch its associated app only when that app and link support it. Searching opens a browser search. Sharing uses Apple's system share sheet, where you choose the destination and complete any send yourself.")
-                    Text("STARK cannot arbitrarily tap or type inside other apps, bypass their permissions, or silently send messages. App-specific integrations and richer in-app browser workflows are separate future milestones.")
+                    Text("STARK cannot arbitrarily tap or type inside other apps, bypass their permissions, or silently send messages. The in-app browser supports user-visible navigation and visible-text extraction. App-specific App Intents/Shortcuts and richer form assistance are separate future milestones.")
                     Text("The audit log records action type, time, and outcome only—not the URL, query, or text content.")
                 }
             }
             .navigationTitle("Tool permissions")
             .navigationBarTitleDisplayMode(.inline)
+            .onAppear {
+                if let initialRequest {
+                    pendingAction = initialRequest
+                }
+            }
             .sheet(item: $pendingAction) { request in
                 STARKToolActionConfirmationView(
                     request: request,

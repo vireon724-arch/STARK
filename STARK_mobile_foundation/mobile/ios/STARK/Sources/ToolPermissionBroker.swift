@@ -156,3 +156,38 @@ final class STARKToolPermissionBroker {
         lock.unlock()
     }
 }
+/// Routes a small, explicit set of natural-language command prefixes to
+/// reviewable action requests. It never executes an action itself.
+enum STARKTaskCommandParser {
+    static func parse(_ input: String) -> STARKToolActionRequest? {
+        let command = input.trimmingCharacters(in: .whitespacesAndNewlines)
+        let normalized = command.lowercased()
+
+        if normalized.hasPrefix("open ") {
+            let value = String(command.dropFirst(5)).trimmingCharacters(in: .whitespacesAndNewlines)
+            return STARKToolActionRequest(capability: .openHTTPSLink, payload: value)
+        }
+
+        for prefix in ["search web for ", "search for ", "search "] {
+            if normalized.hasPrefix(prefix) {
+                let query = String(command.dropFirst(prefix.count)).trimmingCharacters(in: .whitespacesAndNewlines)
+                return STARKToolActionRequest(capability: .searchWeb, payload: query)
+            }
+        }
+
+        for prefix in ["share text: ", "send text: "] {
+            if normalized.hasPrefix(prefix) {
+                let text = String(command.dropFirst(prefix.count))
+                return STARKToolActionRequest(capability: .shareText, payload: text)
+            }
+        }
+
+        if normalized.hasPrefix("copy text: ") {
+            let text = String(command.dropFirst("copy text: ".count))
+            return STARKToolActionRequest(capability: .copyText, payload: text)
+        }
+
+        return nil
+    }
+}
+

@@ -40,6 +40,11 @@ Current implementation in PR #5/#6: user-started ReplayKit broadcast, on-device 
 - Add supported App Intents/Shortcuts integrations where target apps expose them, with per-action user confirmation.
 - Add task pause, cancel, retry, and clear execution history.
 
+**Chat command routing added in PR #10 (pending CI/device verification):**
+- Recognizes explicit chat prefixes: "search web for …", "search for …", "open https://…", "copy text: …", and "share text: …" / "send text: …".
+- Routes matching requests to the same visible, exact-payload approval screen; no action is executed from model-generated text.
+- Other messages continue to Local Brain normally. This is an initial deterministic command router, not general autonomous planning or arbitrary app control.
+
 ### 3. Real-time multimodal voice and vision
 - Combine user speech, screen context, and text instructions within a single session.
 - Explicit microphone and broadcast controls; show which inputs are active.

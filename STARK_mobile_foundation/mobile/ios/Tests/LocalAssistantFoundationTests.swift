@@ -61,6 +61,19 @@ enum LocalAssistantFoundationTests {
         let searchRequest = STARKToolActionRequest(capability: .searchWeb, payload: "weather in Dehradun")!
         let shareRequest = STARKToolActionRequest(capability: .shareText, payload: "Please review this message")!
 
+        let parsedSearch = STARKTaskCommandParser.parse("Search web for STARK Skydive parity")
+        precondition(parsedSearch?.capability == .searchWeb)
+        precondition(parsedSearch?.payload == "STARK Skydive parity")
+        let parsedOpen = STARKTaskCommandParser.parse("open https://example.com")
+        precondition(parsedOpen?.capability == .openHTTPSLink)
+        let parsedShare = STARKTaskCommandParser.parse("send text: Hello from STARK")
+        precondition(parsedShare?.capability == .shareText)
+        precondition(parsedShare?.payload == "Hello from STARK")
+        let parsedCopy = STARKTaskCommandParser.parse("copy text: Copy this")
+        precondition(parsedCopy?.capability == .copyText)
+        precondition(STARKTaskCommandParser.parse("please search for STARK") == nil)
+        precondition(STARKTaskCommandParser.parse("open Settings") == nil)
+
         precondition(STARKToolActionRequest(capability: .openHTTPSLink, payload: "http://example.com") == nil)
         precondition(STARKToolActionRequest(capability: .openHTTPSLink, payload: "javascript:alert(1)") == nil)
         precondition(STARKToolActionRequest(capability: .openHTTPSLink, payload: "https://user:pass@example.com") == nil)
