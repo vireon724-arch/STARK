@@ -1,8 +1,10 @@
 import Foundation
 
-/// Capabilities are explicit and default-deny. A capability becomes available
-/// only when a reviewed tool implementation is added to this build.
+/// Capabilities are explicit and default-deny. Only two low-impact actions are
+/// enabled in this build, and each execution needs a fresh user confirmation.
 enum STARKToolCapability: String, CaseIterable, Identifiable {
+    case openHTTPSLink
+    case copyText
     case webLookup
     case readLocalFiles
     case writeLocalFiles
@@ -15,6 +17,8 @@ enum STARKToolCapability: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
+        case .openHTTPSLink: return "Open HTTPS link"
+        case .copyText: return "Copy text"
         case .webLookup: return "Internet lookup"
         case .readLocalFiles: return "Read local files"
         case .writeLocalFiles: return "Modify local files"
@@ -26,23 +30,54 @@ enum STARKToolCapability: String, CaseIterable, Identifiable {
     }
 
     var isEnabledInThisBuild: Bool {
-        // No tool executor is connected in this build. Keep every capability
-        // disabled until its implementation and privacy/security review pass.
-        false
+        switch self {
+        case .openHTTPSLink, .copyText: return true
+        default: return false
+        }
     }
 }
 
 struct STARKToolActionRequest: Identifiable {
     let id: UUID
     let capability: STARKToolCapability
-    let summary: String
+    /// Exact value shown to the user and used by the approved executor.
+    let payload: String
 
-    init?(id: UUID = UUID(), capability: STARKToolCapability, summary: String) {
-        let clean = summary.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !clean.isEmpty, clean.utf8.count <= 240 else { return nil }
+    var title: String { capability.title }
+
+    init?(id: UUID = UUID(), capability: STARKToolCapability, payload: String) {
+        guard capability.isEnabledInThisBuild,
+              !payload.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+              payload.utf8.count <= (capability == .openHTTPSLink ? 2_048 : 4_000)
+        else { return nil }
+
+        switch capability {
+        case .openHTTPSLink:
+            guard Self.validHTTPSURL(payload) != nil else { return nil }
+        case .copyText:
+            break
+        default:
+            return nil
+        }
+
         self.id = id
         self.capability = capability
-        self.summary = clean
+        self.payload = payload
+    }
+
+    static func validHTTPSURL(_ value: String) -> URL? {
+        guard value == value.trimmingCharacters(in: .whitespacesAndNewlines),
+              !value.contains(where: { $0.isWhitespace }),
+              let components = URLComponents(string: value),
+              components.scheme?.lowercased() == "https",
+              let host = components.host,
+              !host.isEmpty,
+              components.user == nil,
+              components.password == nil,
+              let url = components.url,
+              url.scheme?.lowercased() == "https"
+        else { return nil }
+        return url
     }
 }
 
@@ -53,7 +88,6 @@ struct STARKOneTimeToolApproval {
 }
 
 /// Issues short-lived, single-use approvals only after explicit UI consent.
-/// There are no persistent grants and no capability is enabled by default.
 final class STARKToolPermissionBroker {
     private struct Grant {
         let requestID: UUID
@@ -69,7 +103,7 @@ final class STARKToolPermissionBroker {
         lifetime = min(max(approvalLifetime, 1), 60)
     }
 
-    /// Call only from a user-confirmation interaction, never from model output.
+    /// Call only from the confirmation button's direct user interaction.
     func approve(_ request: STARKToolActionRequest, userConfirmed: Bool) -> STARKOneTimeToolApproval? {
         guard userConfirmed, request.capability.isEnabledInThisBuild else { return nil }
         let token = UUID()
@@ -89,7 +123,7 @@ final class STARKToolPermissionBroker {
         )
     }
 
-    /// Consumes the token even on a mismatched capability; approvals cannot be replayed.
+    /// Consumes the token even on a mismatch; approvals cannot be replayed.
     func consume(_ approval: STARKOneTimeToolApproval, for request: STARKToolActionRequest) -> Bool {
         lock.lock()
         defer { lock.unlock() }

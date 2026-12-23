@@ -11,30 +11,29 @@ This roadmap tracks the major user-facing capabilities requested for STARK. It i
 
 ### 1. Live Screen Understanding
 - User-started ReplayKit broadcast through Apple's system broadcast picker.
-- A dedicated Broadcast Upload Extension with explicit start/stop state.
+- Dedicated Broadcast Upload Extension with explicit start/stop state.
 - Bounded frame dimensions, frame rate, memory, and processing time.
 - On-device OCR with normalized text bounding boxes and temporal throttling.
 - UI-region and visual-element understanding; later multimodal model integration for non-text visuals.
-- No background capture, silent recording, or frame persistence. Any network transfer must be separately opted into and protected by short-lived authorization and TLS.
+- No background capture, silent recording, or frame persistence.
 - User-visible stop/revoke control and safe handling of interruptions, app backgrounding, lock screen, and network loss.
 
-**Current implementation in the ReplayKit PR:** a user-started Broadcast Upload Extension receives ReplayKit video sample buffers and performs on-device Vision OCR at no more than one frame per second. It shares only the latest bounded OCR result through the private App Group container; it does not persist or upload screen images. The user can explicitly add the extracted text to the chat draft.
+Current implementation in PR #5/#6: user-started ReplayKit broadcast, on-device Vision OCR at <=1 frame/sec, and a bounded versioned JSON snapshot containing up to 32 text regions with normalized coordinates/confidence. Only the latest OCR snapshot is shared through the private App Group; no screen images are persisted or uploaded. The user explicitly adds extracted text to the chat draft. Semantic icon/control recognition and visual overlays are not yet implemented. Physical-device ReplayKit/App Group verification remains pending.
 
-**Visual-grounding milestone started in PR #6:** OCR results are now represented as bounded text regions with normalized screen coordinates and recognition confidence. The extension writes a versioned JSON snapshot capped at 8 KB, 32 regions, and 4,000 text characters. The app validates and reads the snapshot, shows a small set of region previews, and preserves the existing explicit “Add to draft” action. Coordinates describe text locations only; they do not create tap targets or trigger actions.
-
-**Still requires verification:** exact-head iOS Debug/Release builds including the extension, App Group capability registration and signing on the chosen Apple development team, actual ReplayKit broadcast on a physical iPad, and lifecycle/privacy edge-case tests. Protected content may not be capturable. No semantic understanding of icons or controls, no visual overlays, and no automated interaction are claimed at this stage.
 ### 2. Real-time multimodal voice and vision
 - Combine user speech, screen context, and text instructions within a single session.
 - Explicit microphone and broadcast controls; show which inputs are active.
 - Interruption, pause, resume, and user takeover.
-- Keep Local Brain as the default. Cloud inference remains optional, separately consented, and unavailable until its adult-supervised backend setup and privacy gates pass.
+- Keep Local Brain as the default. Cloud inference remains optional, separately consented, and unavailable until adult-supervised backend setup and privacy gates pass.
 
 ### 3. Safe interaction and action execution
-- Begin with only user-confirmed Open HTTPS Link and Copy Text actions.
-- Display the exact action and data before execution; require a direct confirmation tap.
-- Short-lived, single-use approval, local audit history, cancellation, and a global stop control.
-- Add only actions that are supported by iPadOS public APIs and have a clear permission model.
-- No arbitrary shell/script execution, hidden automation, credential entry, purchases, messages, destructive actions, or unrestricted cross-app control.
+**Implemented in PR #7 (pending CI/device verification):**
+- Open a validated HTTPS link after showing the exact URL and receiving a direct confirmation tap.
+- Copy exact text after showing the complete text and receiving a direct confirmation tap.
+- Approval is request-bound, single-use, expires after 30 seconds, and is consumed before execution.
+- Local audit log stores action type, timestamp, and outcome only; it does not store the URL or copied content.
+- HTTPS validation rejects non-HTTPS schemes, whitespace, and embedded credentials; copied text is capped at 4,000 UTF-8 bytes.
+- All other capabilities remain disabled. No shell/scripts, file mutation, purchases, messages, or unrestricted cross-app automation.
 
 ### 4. Visual guidance and annotations
 - Screen-relative pointers, highlights, circles, and explanatory overlays.
@@ -57,11 +56,11 @@ This roadmap tracks the major user-facing capabilities requested for STARK. It i
 - ReplayKit capture must be user-initiated and system-visible.
 - App extensions have separate lifecycle and memory constraints; frame sharing must be bounded and designed around supported extension APIs.
 - Some app content may be protected or unavailable to screen capture.
-- Any cloud analysis requires an explicit user action, a secure backend, short-lived authorization, clear destination disclosure, and guardian-supervised account/billing setup for an under-18 user.
+- Any cloud analysis requires explicit user action, a secure backend, short-lived authorization, clear destination disclosure, and guardian-supervised account/billing setup for an under-18 user.
 
 ## Status vocabulary
 - **Implemented:** code is present.
-- **CI-verified:** exact current commit passes the relevant automated checks.
+- **CI-verified:** exact current commit passes relevant automated checks.
 - **Device-verified:** tested on a physical iPad.
 - **Release-ready:** all required signing, privacy, security, and acceptance gates pass.
 

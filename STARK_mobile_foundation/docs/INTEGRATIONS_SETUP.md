@@ -56,7 +56,7 @@ Initial safe scope should be limited to low-impact, reversible actions such as:
 
 No arbitrary shell, scripts, terminal commands, file deletion, purchases, messages, external data sharing, accessibility control, or unrestricted cross-app automation. Every request must display the exact action and data, require a direct user tap, expire quickly, be consumed once, and write a local audit entry. Model text is untrusted input and must never be treated as executable code.
 
-The exact initial tool allowlist needs the product owner's choice. All capabilities remain disabled until the action runner, confirmation UI, audit log, and tests are integrated.
+The initial allowlist is approved and implemented in PR #7: validated HTTPS link opening and exact-text clipboard copy. Both show the full payload in a confirmation sheet, require a direct user tap, use a request-bound single-use approval, and write a local audit event without storing the payload. Exact-head CI and physical iPad acceptance are still pending.
 
 ## Current status
 
@@ -65,6 +65,6 @@ The exact initial tool allowlist needs the product owner's choice. All capabilit
 | OpenAI cloud | Backend scaffold added | Adult-supervised account, key, host, Redis, domain | Not run/deployed |
 | Google sign-in | Backend ID-token verifier added | iOS OAuth client ID and URL scheme | Native SDK not wired |
 | ReplayKit | Design contract documented | Broadcast Extension target/App Group | Not implemented or enabled |
-| Approved tools | One-time approval broker exists | Confirm initial allowlist | Executor not connected |
+| Approved basic actions | HTTPS open + text copy confirmation/executor and bounded audit log added in PR #7 | No external account setup | CI/device verification pending |
 
 Never describe these integrations as active until the relevant build, security review, and physical-device tests pass.
