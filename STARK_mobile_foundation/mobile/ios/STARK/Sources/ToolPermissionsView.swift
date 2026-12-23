@@ -7,6 +7,12 @@ private struct STARKPendingShare: Identifiable {
 }
 
 struct ToolPermissionsView: View {
+    let initialRequest: STARKToolActionRequest?
+
+    init(initialRequest: STARKToolActionRequest? = nil) {
+        self.initialRequest = initialRequest
+    }
+
     @State private var linkDraft = ""
     @State private var searchDraft = ""
     @State private var copyDraft = ""
@@ -136,6 +142,11 @@ struct ToolPermissionsView: View {
             }
             .navigationTitle("Tool permissions")
             .navigationBarTitleDisplayMode(.inline)
+            .onAppear {
+                if let initialRequest {
+                    pendingAction = initialRequest
+                }
+            }
             .sheet(item: $pendingAction) { request in
                 STARKToolActionConfirmationView(
                     request: request,
