@@ -40,7 +40,7 @@ struct STARKPrepareWebSearchIntent: AppIntent {
 
     @Parameter(title: "Search query") var query: String
     static var parameterSummary: some ParameterSummary {
-        Summary("Prepare a web search for \\(.$query)")
+        Summary("Prepare a web search for \(.$query)")
     }
 
     func perform() async throws -> some IntentResult {
@@ -62,7 +62,7 @@ struct STARKPrepareOpenLinkIntent: AppIntent {
 
     @Parameter(title: "HTTPS link") var link: String
     static var parameterSummary: some ParameterSummary {
-        Summary("Prepare this link in STARK: \\(.$link)")
+        Summary("Prepare this link in STARK: \(.$link)")
     }
 
     func perform() async throws -> some IntentResult {
@@ -78,13 +78,13 @@ struct STARKAppShortcuts: AppShortcutsProvider {
     static var appShortcuts: [AppShortcut] {
         AppShortcut(
             intent: STARKPrepareWebSearchIntent(),
-            phrases: ["Prepare a search with \\(.applicationName)"],
+            phrases: ["Prepare a search with \(.applicationName)"],
             shortTitle: "Search with STARK",
             systemImageName: "magnifyingglass"
         )
         AppShortcut(
             intent: STARKPrepareOpenLinkIntent(),
-            phrases: ["Prepare a link with \\(.applicationName)"],
+            phrases: ["Prepare a link with \(.applicationName)"],
             shortTitle: "Open link with STARK",
             systemImageName: "link"
         )
