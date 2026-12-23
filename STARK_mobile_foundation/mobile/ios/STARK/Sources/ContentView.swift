@@ -52,8 +52,9 @@ struct ContentView: View {
                     .accessibilityLabel("Tool permissions")
                     .sheet(isPresented: $showPermissions, onDismiss: {
                         pendingTaskAction = nil
+                        pendingTaskPlan = nil
                     }) {
-                        ToolPermissionsView(initialRequest: pendingTaskAction)
+                        ToolPermissionsView(initialRequest: pendingTaskAction, initialPlan: pendingTaskPlan)
                     }
                     Button {
                         showPairingAdmin = true
