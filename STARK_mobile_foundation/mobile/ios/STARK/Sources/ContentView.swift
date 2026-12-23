@@ -14,7 +14,8 @@ struct ContentView: View {
     @AppStorage("stark.hasSeenLocalOnboarding") private var hasSeenLocalOnboarding = false
     @State private var showOnboarding = false
     @State private var showPermissions = false
-    @State private var pendingTaskAction: STARKToolActionRequest?\n    @State private var pendingTaskPlan: STARKTaskPlan?
+    @State private var pendingTaskAction: STARKToolActionRequest?
+    @State private var pendingTaskPlan: STARKTaskPlan?
     @State private var showPairingAdmin = false
     @State private var showRemoteBrain = false
     @State private var showClearConfirmation = false
