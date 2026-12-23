@@ -24,7 +24,7 @@ enum LocalAssistantFoundationTests {
 
         let longHistory = (0..<140).map { index in
             LocalStoredChatLine(kind: index.isMultiple(of: 2) ? .user : .assistant,
-                                text: "Message \\(index)")
+                                text: "Message \(index)")
         }
         try LocalChatHistoryStore.save(longHistory)
         let bounded = LocalChatHistoryStore.load()
@@ -43,7 +43,7 @@ enum LocalAssistantFoundationTests {
         let multipleTurns = completed + [LocalStoredChatLine(kind: .user, text: "Second question")]
         precondition(LocalChatTurnRecovery.unansweredMessage(in: multipleTurns) == "Second question")
         precondition(LocalChatTurnRecovery.unansweredMessage(in: []) == nil)
-        let whitespaceOnly = [LocalStoredChatLine(kind: .user, text: "  \\n\\t ")]
+        let whitespaceOnly = [LocalStoredChatLine(kind: .user, text: "  \n\t ")]
         precondition(LocalChatTurnRecovery.unansweredMessage(in: whitespaceOnly) == nil)
         let oversized = [LocalStoredChatLine(kind: .user, text: String(repeating: "x", count: 4_001))]
         precondition(LocalChatTurnRecovery.unansweredMessage(in: oversized) == nil)
