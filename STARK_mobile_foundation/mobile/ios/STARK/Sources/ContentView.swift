@@ -650,7 +650,6 @@ private struct STARKBrowserWorkspace: View {
                     TextField("Search or enter an HTTPS address", text: $addressOrSearch)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
-                        .keyboardType(.URL)
                         .textFieldStyle(.roundedBorder)
                         .onSubmit(navigate)
                     Button("Go", action: navigate)
@@ -733,6 +732,7 @@ private struct STARKBrowserWorkspace: View {
             }
             .navigationTitle("STARK Browser")
             .navigationBarTitleDisplayMode(.inline)
+            .onChange(of: browser.currentAddress) { _, value in addressOrSearch = value }
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("Done") { dismiss() }
@@ -814,9 +814,8 @@ private final class STARKBrowserModel: ObservableObject {
 
     func readVisiblePage(completion: @escaping (String?) -> Void) {
         let script = "({title: document.title || '', url: window.location.href, text: (document.body && document.body.innerText ? document.body.innerText : '').slice(0, 8000)})"
-        webView?.evaluateJavaScript(script) { [weak self] result, error in
-            guard let self else { completion(nil); return }
-            Task { @MainActor in
+        webView?.evaluateJavaScript(script) { result, error in
+            DispatchQueue.main.async {
                 guard error == nil,
                       let page = result as? [String: Any],
                       let text = page["text"] as? String,
