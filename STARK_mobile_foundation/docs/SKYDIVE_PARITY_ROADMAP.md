@@ -40,6 +40,13 @@ Current implementation in PR #5/#6: user-started ReplayKit broadcast, on-device 
 - Add supported App Intents/Shortcuts integrations where target apps expose them, with per-action user confirmation.
 - Add task pause, cancel, retry, and clear execution history.
 
+**Bounded multi-step plans added in PR #11 (pending CI/device verification):**
+- The chat composer accepts `plan:` followed by 2–5 supported action commands, one per line.
+- The parser rejects unknown commands or plans outside the step limit; it does not ask the model to invent executable actions.
+- The plan screen shows each exact payload, requires separate per-step review, and supports pause, resume, cancel, and retry of a failed step.
+- Steps unlock sequentially only after the previous action is accepted by the local executor or system handoff. A share step only prepares Apple's share sheet; the user must still choose the destination and complete any send.
+- This is bounded task sequencing, not autonomous arbitrary-app control. End-to-end behavior remains subject to CI and physical iPad verification.
+
 **Chat command routing added in PR #10 (pending CI/device verification):**
 - Recognizes explicit chat prefixes: "search web for …", "search for …", "open https://…", "copy text: …", and "share text: …" / "send text: …".
 - Routes matching requests to the same visible, exact-payload approval screen; no action is executed from model-generated text.

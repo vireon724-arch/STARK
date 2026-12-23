@@ -15,6 +15,7 @@ struct ContentView: View {
     @State private var showOnboarding = false
     @State private var showPermissions = false
     @State private var pendingTaskAction: STARKToolActionRequest?
+    @State private var pendingTaskPlan: STARKTaskPlan?
     @State private var showPairingAdmin = false
     @State private var showRemoteBrain = false
     @State private var showClearConfirmation = false
@@ -52,8 +53,9 @@ struct ContentView: View {
                     .accessibilityLabel("Tool permissions")
                     .sheet(isPresented: $showPermissions, onDismiss: {
                         pendingTaskAction = nil
+                        pendingTaskPlan = nil
                     }) {
-                        ToolPermissionsView(initialRequest: pendingTaskAction)
+                        ToolPermissionsView(initialRequest: pendingTaskAction, initialPlan: pendingTaskPlan)
                     }
                     Button {
                         showPairingAdmin = true
@@ -387,8 +389,13 @@ struct ContentView: View {
             Button {
                 let text = draft
                 draft = ""
-                if let action = STARKTaskCommandParser.parse(text) {
+                if let plan = STARKTaskPlan.parse(text) {
+                    pendingTaskPlan = plan
+                    pendingTaskAction = nil
+                    showPermissions = true
+                } else if let action = STARKTaskCommandParser.parse(text) {
                     pendingTaskAction = action
+                    pendingTaskPlan = nil
                     showPermissions = true
                 } else {
                     Task { await brain.sendText(text) }

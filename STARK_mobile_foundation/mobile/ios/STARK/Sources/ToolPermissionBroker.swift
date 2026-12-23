@@ -191,3 +191,30 @@ enum STARKTaskCommandParser {
     }
 }
 
+
+/// A bounded, deterministic plan made only from already-supported actions.
+/// Plans never execute themselves; every step still uses the normal approval UI.
+struct STARKTaskPlan: Identifiable {
+    let id: UUID
+    let steps: [STARKToolActionRequest]
+
+    init?(id: UUID = UUID(), steps: [STARKToolActionRequest]) {
+        guard (2...5).contains(steps.count) else { return nil }
+        self.id = id
+        self.steps = steps
+    }
+
+    static func parse(_ input: String) -> STARKTaskPlan? {
+        let source = input.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard source.lowercased().hasPrefix("plan:") else { return nil }
+        let body = String(source.dropFirst("plan:".count))
+        let commands = body
+            .components(separatedBy: .newlines)
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+        guard (2...5).contains(commands.count) else { return nil }
+        let requests = commands.compactMap { STARKTaskCommandParser.parse($0) }
+        guard requests.count == commands.count else { return nil }
+        return STARKTaskPlan(steps: requests)
+    }
+}

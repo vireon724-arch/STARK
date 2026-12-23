@@ -8,9 +8,11 @@ private struct STARKPendingShare: Identifiable {
 
 struct ToolPermissionsView: View {
     let initialRequest: STARKToolActionRequest?
+    let initialPlan: STARKTaskPlan?
 
-    init(initialRequest: STARKToolActionRequest? = nil) {
+    init(initialRequest: STARKToolActionRequest? = nil, initialPlan: STARKTaskPlan? = nil) {
         self.initialRequest = initialRequest
+        self.initialPlan = initialPlan
     }
 
     @State private var linkDraft = ""
@@ -21,11 +23,87 @@ struct ToolPermissionsView: View {
     @State private var pendingShare: STARKPendingShare?
     @State private var statusMessage: String?
     @State private var auditEntries = STARKToolActionAudit.load()
+    @State private var planRequests: [STARKToolActionRequest] = []
+    @State private var approvedPlanStepIDs: Set<UUID> = []
+    @State private var failedPlanStepIDs: Set<UUID> = []
+    @State private var planPaused = false
+    @State private var planCancelled = false
     private let broker = STARKToolPermissionBroker()
 
     var body: some View {
         NavigationStack {
             List {
+                if !planRequests.isEmpty {
+                    Section("Multi-step task plan") {
+                        Text("Review and approve each step separately. STARK never runs the next step automatically.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        ForEach(planRequests.indices, id: \.self) { index in
+                            let request = planRequests[index]
+                            VStack(alignment: .leading, spacing: 6) {
+                                HStack {
+                                    Text("Step \(index + 1) of \(planRequests.count)")
+                                        .font(.caption.weight(.semibold))
+                                    Spacer()
+                                    if approvedPlanStepIDs.contains(request.id) {
+                                        Label("Approved", systemImage: "checkmark.circle.fill")
+                                            .font(.caption)
+                                            .foregroundStyle(.green)
+                                    } else if failedPlanStepIDs.contains(request.id) {
+                                        Label("Needs retry", systemImage: "exclamationmark.circle")
+                                            .font(.caption)
+                                            .foregroundStyle(.orange)
+                                    } else {
+                                        Text("Pending")
+                                            .font(.caption)
+                                            .foregroundStyle(.secondary)
+                                    }
+                                }
+                                Text(request.title)
+                                    .font(.subheadline.weight(.semibold))
+                                Text(request.payload)
+                                    .font(.caption)
+                                    .lineLimit(3)
+                                    .textSelection(.enabled)
+                                Button(failedPlanStepIDs.contains(request.id) ? "Review step again" : "Review step \(index + 1)") {
+                                    pendingAction = request
+                                }
+                                .buttonStyle(.borderedProminent)
+                                .disabled(planPaused || planCancelled ||
+                                    approvedPlanStepIDs.contains(request.id) ||
+                                    !planRequests.prefix(index).allSatisfy { approvedPlanStepIDs.contains($0.id) })
+                            }
+                            .padding(.vertical, 5)
+                        }
+                        HStack {
+                            Button(planPaused ? "Resume plan" : "Pause plan") {
+                                planPaused.toggle()
+                            }
+                            .disabled(planCancelled || approvedPlanStepIDs.count == planRequests.count)
+                            Spacer()
+                            Button("Cancel plan", role: .destructive) {
+                                planCancelled = true
+                                pendingAction = nil
+                                statusMessage = "Plan cancelled. No further steps will be offered."
+                            }
+                            .disabled(planCancelled)
+                        }
+                        if planCancelled {
+                            Text("Cancelled. Start a new plan to continue.")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        } else if approvedPlanStepIDs.count == planRequests.count {
+                            Text("All steps have been approved or handed off. Complete any destination-app action yourself.")
+                                .font(.caption)
+                                .foregroundStyle(.green)
+                        } else if planPaused {
+                            Text("Paused. Resume when ready.")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                }
+
                 Section("User-approved task actions") {
                     VStack(alignment: .leading, spacing: 8) {
                         Text("Open an app or website link")
@@ -138,13 +216,17 @@ struct ToolPermissionsView: View {
                     Text("open https://www.youtube.com")
                     Text("copy text: your exact text")
                     Text("share text: your message")
+                    Text("plan:")
+                    Text("search web for a topic")
+                    Text("copy text: a short note")
+                    Text("Use 2–5 separate command lines after plan:. Every step gets its own review and approval.")
                     Text("These exact prefixes are recognized locally in the chat composer. All matching commands open the same confirmation screen.")
                 }
 
                 Section("Platform and safety limits") {
                     Text("Every action shows its exact URL, search query, or text and requires a separate confirmation. Approval expires after 30 seconds and can be consumed once.")
                     Text("Opening an HTTPS universal link can launch its associated app only when that app and link support it. Searching opens a browser search. Sharing uses Apple's system share sheet, where you choose the destination and complete any send yourself.")
-                    Text("STARK cannot arbitrarily tap or type inside other apps, bypass their permissions, or silently send messages. The in-app browser supports user-visible navigation and visible-text extraction. App-specific App Intents/Shortcuts and richer form assistance are separate future milestones.")
+                    Text("STARK cannot arbitrarily tap or type inside other apps, bypass their permissions, or silently send messages. The in-app browser supports user-visible navigation and visible-text extraction. App-specific App Intents/Shortcuts and richer form assistance remain separate milestones.")
                     Text("The audit log records action type, time, and outcome only—not the URL, query, or text content.")
                 }
             }
@@ -154,6 +236,7 @@ struct ToolPermissionsView: View {
                 if let initialRequest {
                     pendingAction = initialRequest
                 }
+                planRequests = initialPlan?.steps ?? []
             }
             .sheet(item: $pendingAction) { request in
                 STARKToolActionConfirmationView(
@@ -211,6 +294,7 @@ struct ToolPermissionsView: View {
         guard let approval = broker.approve(request, userConfirmed: true),
               broker.consume(approval, for: request) else {
             statusMessage = "Approval expired or could not be validated. Review the action again."
+            markPlanStep(request, succeeded: false)
             pendingAction = nil
             return
         }
@@ -220,14 +304,17 @@ struct ToolPermissionsView: View {
             UIPasteboard.general.string = request.payload
             record(request, succeeded: true)
             statusMessage = "Text copied to the iPad clipboard."
+            markPlanStep(request, succeeded: true)
         case .shareText:
             record(request, succeeded: true)
             pendingShare = STARKPendingShare(text: request.payload)
             statusMessage = "Approved. Choose a destination app in the iPad share sheet."
+            markPlanStep(request, succeeded: true)
         case .searchWeb:
             guard let url = STARKToolActionRequest.webSearchURL(for: request.payload) else {
                 record(request, succeeded: false)
                 statusMessage = "The search query could not be prepared."
+                markPlanStep(request, succeeded: false)
                 pendingAction = nil
                 return
             }
@@ -236,24 +323,37 @@ struct ToolPermissionsView: View {
             guard let url = STARKToolActionRequest.validHTTPSURL(request.payload) else {
                 record(request, succeeded: false)
                 statusMessage = "The HTTPS link failed validation."
+                markPlanStep(request, succeeded: false)
                 pendingAction = nil
                 return
             }
             open(url, request: request)
         default:
             statusMessage = "This action is not enabled."
+            markPlanStep(request, succeeded: false)
         }
         pendingAction = nil
     }
 
     private func open(_ url: URL, request: STARKToolActionRequest) {
-        UIApplication.shared.open(url, options: []) { success in
+        UIApplication.shared.open(url, options: [:]) { success in
             DispatchQueue.main.async {
                 record(request, succeeded: success)
                 statusMessage = success
                     ? "iPadOS accepted the request to open the link."
                     : "iPadOS could not open this link."
+                markPlanStep(request, succeeded: success)
             }
+        }
+    }
+
+    private func markPlanStep(_ request: STARKToolActionRequest, succeeded: Bool) {
+        guard planRequests.contains(where: { $0.id == request.id }) else { return }
+        if succeeded {
+            approvedPlanStepIDs.insert(request.id)
+            failedPlanStepIDs.remove(request.id)
+        } else {
+            failedPlanStepIDs.insert(request.id)
         }
     }
 
