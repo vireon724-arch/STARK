@@ -247,7 +247,7 @@ struct ToolPermissionsView: View {
     }
 
     private func open(_ url: URL, request: STARKToolActionRequest) {
-        UIApplication.shared.open(url, options: []) { success in
+        UIApplication.shared.open(url, options: [:]) { success in
             DispatchQueue.main.async {
                 record(request, succeeded: success)
                 statusMessage = success
