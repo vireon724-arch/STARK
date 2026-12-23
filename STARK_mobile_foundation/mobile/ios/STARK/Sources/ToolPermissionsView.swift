@@ -8,9 +8,11 @@ private struct STARKPendingShare: Identifiable {
 
 struct ToolPermissionsView: View {
     let initialRequest: STARKToolActionRequest?
+    let initialPlan: STARKTaskPlan?
 
-    init(initialRequest: STARKToolActionRequest? = nil) {
+    init(initialRequest: STARKToolActionRequest? = nil, initialPlan: STARKTaskPlan? = nil) {
         self.initialRequest = initialRequest
+        self.initialPlan = initialPlan
     }
 
     @State private var linkDraft = ""
