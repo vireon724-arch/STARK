@@ -376,7 +376,7 @@ struct ContentView: View {
                         .font(.title)
                 }
                 .accessibilityLabel(isListening ? "Stop voice input" : "Start voice input")
-                .accessibilityHint("Uses on-device speech recognition when supported.")
+                .accessibilityHint("Tap to speak. The final transcript is sent automatically; STARK reads its reply aloud. Voice action commands still require on-screen approval.")
                 .disabled(!brain.isReady || brain.isGenerating)
                 TextField("Message STARK…", text: $draft, axis: .vertical)
                 .lineLimit(1...4)
@@ -534,13 +534,16 @@ struct ContentView: View {
             recognitionTask = recognizer.recognitionTask(with: request) { result, error in
                 DispatchQueue.main.async {
                     if let result {
-                        draft = String(result.bestTranscription.formattedString.prefix(4_000))
+                        let transcript = String(result.bestTranscription.formattedString.prefix(4_000))
+                        draft = transcript
+                        if result.isFinal {
+                            stopListening()
+                            voiceInputStatus = "Voice command received. Processing on this iPad…"
+                            Task { await submitVoiceTranscript(transcript) }
+                        }
                     }
-                    if let error {
+                    if let error, isListening {
                         voiceInputStatus = "Voice input stopped: \(error.localizedDescription)"
-                        stopListening()
-                    } else if result?.isFinal == true {
-                        voiceInputStatus = "Voice input ready."
                         stopListening()
                     }
                 }
@@ -548,6 +551,32 @@ struct ContentView: View {
         } catch {
             voiceInputStatus = "Could not start microphone: \(error.localizedDescription)"
             stopListening()
+        }
+    }
+
+    /// Sends a completed user-started voice turn without requiring a keyboard tap.
+    /// Parsed actions still open the existing exact-payload confirmation sheet.
+    private func submitVoiceTranscript(_ transcript: String) async {
+        let clean = transcript.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !clean.isEmpty, clean.utf8.count <= 4_000 else {
+            voiceInputStatus = "No usable voice text was recognized."
+            return
+        }
+
+        draft = ""
+        if let action = STARKTaskCommandParser.parse(clean) {
+            pendingTaskAction = action
+            showPermissions = true
+            voiceInputStatus = "Review the requested action and approve it on screen."
+            return
+        }
+
+        await brain.sendText(clean)
+        if let reply = brain.lines.last(where: { $0.kind == .assistant })?.text {
+            voiceInputStatus = "Reply ready. Speaking aloud…"
+            speak(reply)
+        } else {
+            voiceInputStatus = "Voice turn completed."
         }
     }
 
