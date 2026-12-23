@@ -58,19 +58,23 @@ enum LocalAssistantFoundationTests {
             payload: "https://example.com/path?q=1"
         )!
         let copyRequest = STARKToolActionRequest(capability: .copyText, payload: "Copy this exact text")!
+        let searchRequest = STARKToolActionRequest(capability: .searchWeb, payload: "weather in Dehradun")!
+        let shareRequest = STARKToolActionRequest(capability: .shareText, payload: "Please review this message")!
 
-        precondition(STARKToolActionRequest(capability: .openHTTPSLink, payload: "http://example.com") == nil,
-                     "HTTP must be rejected.")
-        precondition(STARKToolActionRequest(capability: .openHTTPSLink, payload: "javascript:alert(1)") == nil,
-                     "Non-HTTPS schemes must be rejected.")
-        precondition(STARKToolActionRequest(capability: .openHTTPSLink, payload: "https://user:pass@example.com") == nil,
-                     "URLs with embedded credentials must be rejected.")
-        precondition(STARKToolActionRequest(capability: .openHTTPSLink, payload: " https://example.com") == nil,
-                     "URLs with leading whitespace must be rejected.")
-        precondition(STARKToolActionRequest(capability: .copyText, payload: "  ") == nil,
-                     "Empty copied text must be rejected.")
-        precondition(STARKToolActionRequest(capability: .copyText, payload: String(repeating: "x", count: 4_001)) == nil,
-                     "Oversized copied text must be rejected.")
+        precondition(STARKToolActionRequest(capability: .openHTTPSLink, payload: "http://example.com") == nil)
+        precondition(STARKToolActionRequest(capability: .openHTTPSLink, payload: "javascript:alert(1)") == nil)
+        precondition(STARKToolActionRequest(capability: .openHTTPSLink, payload: "https://user:pass@example.com") == nil)
+        precondition(STARKToolActionRequest(capability: .openHTTPSLink, payload: " https://example.com") == nil)
+        precondition(STARKToolActionRequest(capability: .copyText, payload: "  ") == nil)
+        precondition(STARKToolActionRequest(capability: .copyText, payload: String(repeating: "x", count: 4_001)) == nil)
+        precondition(STARKToolActionRequest(capability: .searchWeb, payload: "   ") == nil)
+        precondition(STARKToolActionRequest(capability: .searchWeb, payload: String(repeating: "q", count: 501)) == nil)
+        precondition(STARKToolActionRequest(capability: .shareText, payload: String(repeating: "x", count: 4_001)) == nil)
+
+        let searchURL = STARKToolActionRequest.webSearchURL(for: "STARK & Skydive")
+        let searchComponents = searchURL.flatMap { URLComponents(url: $0, resolvingAgainstBaseURL: false) }
+        precondition(searchComponents?.host == "www.google.com")
+        precondition(searchComponents?.queryItems?.first(where: { $0.name == "q" })?.value == "STARK & Skydive")
 
         for capability in STARKToolCapability.allCases where !capability.isEnabledInThisBuild {
             precondition(
@@ -79,24 +83,22 @@ enum LocalAssistantFoundationTests {
             )
         }
 
-        precondition(broker.approve(openRequest, userConfirmed: false) == nil,
-                     "Approval without explicit confirmation must fail.")
+        precondition(broker.approve(openRequest, userConfirmed: false) == nil)
         let approval = broker.approve(openRequest, userConfirmed: true)!
-        precondition(broker.consume(approval, for: openRequest),
-                     "Fresh approval should authorize its exact request.")
-        precondition(!broker.consume(approval, for: openRequest),
-                     "Approval must be single-use.")
+        precondition(broker.consume(approval, for: openRequest))
+        precondition(!broker.consume(approval, for: openRequest))
 
         let wrongRequestApproval = broker.approve(openRequest, userConfirmed: true)!
-        precondition(!broker.consume(wrongRequestApproval, for: copyRequest),
-                     "Approval must be bound to the exact request.")
-        let disabled = STARKToolActionRequest(capability: .webLookup, payload: "search") 
-        precondition(disabled == nil, "Unapproved capability must remain disabled.")
+        precondition(!broker.consume(wrongRequestApproval, for: copyRequest))
+
+        let searchApproval = broker.approve(searchRequest, userConfirmed: true)!
+        precondition(broker.consume(searchApproval, for: searchRequest))
+        let shareApproval = broker.approve(shareRequest, userConfirmed: true)!
+        precondition(broker.consume(shareApproval, for: shareRequest))
 
         let expiringBroker = STARKToolPermissionBroker(approvalLifetime: 1)
         let expiringApproval = expiringBroker.approve(copyRequest, userConfirmed: true)!
         Thread.sleep(forTimeInterval: 1.1)
-        precondition(!expiringBroker.consume(expiringApproval, for: copyRequest),
-                     "Expired approval must fail.")
+        precondition(!expiringBroker.consume(expiringApproval, for: copyRequest))
     }
 }

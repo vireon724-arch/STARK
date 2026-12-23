@@ -1,10 +1,12 @@
 import Foundation
 
-/// Capabilities are explicit and default-deny. Only two low-impact actions are
-/// enabled in this build, and each execution needs a fresh user confirmation.
+/// Capabilities are explicit and default-deny. Only user-mediated, low-impact
+/// actions are enabled; every action needs a fresh confirmation.
 enum STARKToolCapability: String, CaseIterable, Identifiable {
     case openHTTPSLink
     case copyText
+    case searchWeb
+    case shareText
     case webLookup
     case readLocalFiles
     case writeLocalFiles
@@ -17,8 +19,10 @@ enum STARKToolCapability: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .openHTTPSLink: return "Open HTTPS link"
+        case .openHTTPSLink: return "Open app or website link"
         case .copyText: return "Copy text"
+        case .searchWeb: return "Search the web"
+        case .shareText: return "Share text to another app"
         case .webLookup: return "Internet lookup"
         case .readLocalFiles: return "Read local files"
         case .writeLocalFiles: return "Modify local files"
@@ -31,7 +35,7 @@ enum STARKToolCapability: String, CaseIterable, Identifiable {
 
     var isEnabledInThisBuild: Bool {
         switch self {
-        case .openHTTPSLink, .copyText: return true
+        case .openHTTPSLink, .copyText, .searchWeb, .shareText: return true
         default: return false
         }
     }
@@ -46,18 +50,21 @@ struct STARKToolActionRequest: Identifiable {
     var title: String { capability.title }
 
     init?(id: UUID = UUID(), capability: STARKToolCapability, payload: String) {
+        let maximumBytes: Int
+        switch capability {
+        case .openHTTPSLink: maximumBytes = 2_048
+        case .searchWeb: maximumBytes = 500
+        case .copyText, .shareText: maximumBytes = 4_000
+        default: return nil
+        }
+
         guard capability.isEnabledInThisBuild,
               !payload.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-              payload.utf8.count <= (capability == .openHTTPSLink ? 2_048 : 4_000)
+              payload.utf8.count <= maximumBytes
         else { return nil }
 
-        switch capability {
-        case .openHTTPSLink:
+        if capability == .openHTTPSLink {
             guard Self.validHTTPSURL(payload) != nil else { return nil }
-        case .copyText:
-            break
-        default:
-            return nil
         }
 
         self.id = id
@@ -78,6 +85,14 @@ struct STARKToolActionRequest: Identifiable {
               url.scheme?.lowercased() == "https"
         else { return nil }
         return url
+    }
+
+    static func webSearchURL(for query: String) -> URL? {
+        guard !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+              query.utf8.count <= 500 else { return nil }
+        var components = URLComponents(string: "https://www.google.com/search")
+        components?.queryItems = [URLQueryItem(name: "q", value: query)]
+        return components?.url
     }
 }
 
