@@ -5,7 +5,7 @@ enum LocalAssistantFoundationTests {
     static func main() throws {
         try testLocalChatHistoryRoundTrip()
         testInterruptedTurnRecovery()
-        testToolPermissionsDefaultDeny()
+        testToolPermissionsAndOneTimeApproval()
         print("Local assistant foundation tests passed.")
     }
 
@@ -24,7 +24,7 @@ enum LocalAssistantFoundationTests {
 
         let longHistory = (0..<140).map { index in
             LocalStoredChatLine(kind: index.isMultiple(of: 2) ? .user : .assistant,
-                                text: "Message \(index)")
+                                text: "Message \\(index)")
         }
         try LocalChatHistoryStore.save(longHistory)
         let bounded = LocalChatHistoryStore.load()
@@ -36,71 +36,67 @@ enum LocalAssistantFoundationTests {
     }
 
     private static func testInterruptedTurnRecovery() {
-        let unanswered = [
-            LocalStoredChatLine(kind: .user, text: "Continue after restart")
-        ]
-        precondition(
-            LocalChatTurnRecovery.unansweredMessage(in: unanswered) == "Continue after restart",
-            "A trailing unanswered user turn should be recoverable."
-        )
-
-        let completed = unanswered + [
-            LocalStoredChatLine(kind: .assistant, text: "Recovered response")
-        ]
-        precondition(
-            LocalChatTurnRecovery.unansweredMessage(in: completed) == nil,
-            "A completed turn must not be offered for retry."
-        )
-
-        let multipleTurns = completed + [
-            LocalStoredChatLine(kind: .user, text: "Second question")
-        ]
-        precondition(
-            LocalChatTurnRecovery.unansweredMessage(in: multipleTurns) == "Second question",
-            "Recovery must select only the latest unanswered user turn."
-        )
-
-        precondition(
-            LocalChatTurnRecovery.unansweredMessage(in: []) == nil,
-            "An empty conversation has no turn to recover."
-        )
-
-        let whitespaceOnly = [LocalStoredChatLine(kind: .user, text: "  \n\t ")]
-        precondition(
-            LocalChatTurnRecovery.unansweredMessage(in: whitespaceOnly) == nil,
-            "Whitespace-only interrupted turns must not be retried."
-        )
-
+        let unanswered = [LocalStoredChatLine(kind: .user, text: "Continue after restart")]
+        precondition(LocalChatTurnRecovery.unansweredMessage(in: unanswered) == "Continue after restart")
+        let completed = unanswered + [LocalStoredChatLine(kind: .assistant, text: "Recovered response")]
+        precondition(LocalChatTurnRecovery.unansweredMessage(in: completed) == nil)
+        let multipleTurns = completed + [LocalStoredChatLine(kind: .user, text: "Second question")]
+        precondition(LocalChatTurnRecovery.unansweredMessage(in: multipleTurns) == "Second question")
+        precondition(LocalChatTurnRecovery.unansweredMessage(in: []) == nil)
+        let whitespaceOnly = [LocalStoredChatLine(kind: .user, text: "  \\n\\t ")]
+        precondition(LocalChatTurnRecovery.unansweredMessage(in: whitespaceOnly) == nil)
         let oversized = [LocalStoredChatLine(kind: .user, text: String(repeating: "x", count: 4_001))]
-        precondition(
-            LocalChatTurnRecovery.unansweredMessage(in: oversized) == nil,
-            "Oversized interrupted turns must not be retried."
-        )
-
+        precondition(LocalChatTurnRecovery.unansweredMessage(in: oversized) == nil)
         let padded = [LocalStoredChatLine(kind: .user, text: "  retry me  ")]
-        precondition(
-            LocalChatTurnRecovery.unansweredMessage(in: padded) == "retry me",
-            "Recovered messages should be normalized before retry."
-        )
+        precondition(LocalChatTurnRecovery.unansweredMessage(in: padded) == "retry me")
     }
 
-    private static func testToolPermissionsDefaultDeny() {
+    private static func testToolPermissionsAndOneTimeApproval() {
         let broker = STARKToolPermissionBroker()
-        for capability in STARKToolCapability.allCases {
-            guard let request = STARKToolActionRequest(
-                capability: capability,
-                summary: "Test action for \(capability.title)"
-            ) else {
-                preconditionFailure("Valid test action request was rejected.")
-            }
-            if case .some = broker.approve(request, userConfirmed: true) {
-                preconditionFailure("A disabled tool capability received approval.")
-            }
+        let openRequest = STARKToolActionRequest(
+            capability: .openHTTPSLink,
+            payload: "https://example.com/path?q=1"
+        )!
+        let copyRequest = STARKToolActionRequest(capability: .copyText, payload: "Copy this exact text")!
+
+        precondition(STARKToolActionRequest(capability: .openHTTPSLink, payload: "http://example.com") == nil,
+                     "HTTP must be rejected.")
+        precondition(STARKToolActionRequest(capability: .openHTTPSLink, payload: "javascript:alert(1)") == nil,
+                     "Non-HTTPS schemes must be rejected.")
+        precondition(STARKToolActionRequest(capability: .openHTTPSLink, payload: "https://user:pass@example.com") == nil,
+                     "URLs with embedded credentials must be rejected.")
+        precondition(STARKToolActionRequest(capability: .openHTTPSLink, payload: " https://example.com") == nil,
+                     "URLs with leading whitespace must be rejected.")
+        precondition(STARKToolActionRequest(capability: .copyText, payload: "  ") == nil,
+                     "Empty copied text must be rejected.")
+        precondition(STARKToolActionRequest(capability: .copyText, payload: String(repeating: "x", count: 4_001)) == nil,
+                     "Oversized copied text must be rejected.")
+
+        for capability in STARKToolCapability.allCases where !capability.isEnabledInThisBuild {
+            precondition(
+                STARKToolActionRequest(capability: capability, payload: "not enabled") == nil,
+                "Disabled capabilities must not create requests."
+            )
         }
 
-        let invalidRequest = STARKToolActionRequest(capability: .webLookup, summary: "   ")
-        if case .some = invalidRequest {
-            preconditionFailure("Empty action summaries must be rejected.")
-        }
+        precondition(broker.approve(openRequest, userConfirmed: false) == nil,
+                     "Approval without explicit confirmation must fail.")
+        let approval = broker.approve(openRequest, userConfirmed: true)!
+        precondition(broker.consume(approval, for: openRequest),
+                     "Fresh approval should authorize its exact request.")
+        precondition(!broker.consume(approval, for: openRequest),
+                     "Approval must be single-use.")
+
+        let wrongRequestApproval = broker.approve(openRequest, userConfirmed: true)!
+        precondition(!broker.consume(wrongRequestApproval, for: copyRequest),
+                     "Approval must be bound to the exact request.")
+        let disabled = STARKToolActionRequest(capability: .webLookup, payload: "search") 
+        precondition(disabled == nil, "Unapproved capability must remain disabled.")
+
+        let expiringBroker = STARKToolPermissionBroker(approvalLifetime: 1)
+        let expiringApproval = expiringBroker.approve(copyRequest, userConfirmed: true)!
+        Thread.sleep(forTimeInterval: 1.1)
+        precondition(!expiringBroker.consume(expiringApproval, for: copyRequest),
+                     "Expired approval must fail.")
     }
 }
