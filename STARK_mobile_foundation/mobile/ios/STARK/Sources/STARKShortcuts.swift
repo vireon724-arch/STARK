@@ -37,10 +37,6 @@ struct STARKPrepareWebSearchIntent: AppIntent {
     static var openAppWhenRun: Bool = true
 
     @Parameter(title: "Search query") var query: String
-    static var parameterSummary: some ParameterSummary {
-        Summary("Prepare a web search for \(.$query)")
-    }
-
     func perform() async throws -> some IntentResult {
         guard let request = STARKToolActionRequest(capability: .searchWeb, payload: query) else {
             return .result(dialog: "That search query is empty or exceeds STARK's 500-byte limit.")
@@ -57,10 +53,6 @@ struct STARKPrepareOpenLinkIntent: AppIntent {
     static var openAppWhenRun: Bool = true
 
     @Parameter(title: "HTTPS link") var link: String
-    static var parameterSummary: some ParameterSummary {
-        Summary("Prepare this link in STARK: \(.$link)")
-    }
-
     func perform() async throws -> some IntentResult {
         guard let request = STARKToolActionRequest(capability: .openHTTPSLink, payload: link) else {
             return .result(dialog: "Enter a valid HTTPS link. STARK will not open other URL schemes.")
