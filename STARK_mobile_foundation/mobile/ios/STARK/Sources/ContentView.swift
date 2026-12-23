@@ -571,12 +571,15 @@ struct ContentView: View {
             return
         }
 
+        let previousAssistantID = brain.lines.last(where: { $0.kind == .assistant })?.id
         await brain.sendText(clean)
-        if let reply = brain.lines.last(where: { $0.kind == .assistant })?.text {
+        if let reply = brain.lines.last(where: {
+            $0.kind == .assistant && $0.id != previousAssistantID
+        })?.text {
             voiceInputStatus = "Reply ready. Speaking aloud…"
             speak(reply)
         } else {
-            voiceInputStatus = "Voice turn completed."
+            voiceInputStatus = "Voice turn completed. No new spoken reply was produced."
         }
     }
 
