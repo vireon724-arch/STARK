@@ -113,6 +113,9 @@ struct ContentView: View {
             }
             .onChange(of: scenePhase) { _, phase in
                 if phase == .background {
+                    // Stop capture and speech immediately when STARK leaves the foreground.
+                    stopListening()
+                    speechSynthesizer.stopSpeaking(at: .immediate)
                     Task { await brain.handleMemoryPressureOrBackgrounding() }
                 }
             }
