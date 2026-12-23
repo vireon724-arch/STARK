@@ -47,7 +47,7 @@ services:
 
 networks:
   stark_private:
-    internal: true
+    driver: bridge
 
 volumes:
   stark_redis_data:
