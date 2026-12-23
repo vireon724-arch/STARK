@@ -14,7 +14,9 @@ enum STARKShortcutHandoff {
     static func stage(kind: String, payload: String) {
         UserDefaults.standard.set(kind, forKey: kindKey)
         UserDefaults.standard.set(payload, forKey: payloadKey)
-        NotificationCenter.default.post(name: .starkShortcutTaskRequested, object: nil)
+        DispatchQueue.main.async {
+            NotificationCenter.default.post(name: .starkShortcutTaskRequested, object: nil)
+        }
     }
 
     static func consume() -> (kind: String, payload: String)? {
