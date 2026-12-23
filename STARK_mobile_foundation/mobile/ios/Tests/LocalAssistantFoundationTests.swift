@@ -109,6 +109,31 @@ enum LocalAssistantFoundationTests {
         let shareApproval = broker.approve(shareRequest, userConfirmed: true)!
         precondition(broker.consume(shareApproval, for: shareRequest))
 
+        let plan = STARKTaskPlan.parse("""
+        plan:
+        search web for STARK iPad automation
+        copy text: review each step before continuing
+        """)
+        precondition(plan?.steps.count == 2, "A valid plan must contain two bounded actions.")
+        precondition(plan?.steps[0].capability == .searchWeb)
+        precondition(plan?.steps[1].capability == .copyText)
+        precondition(STARKTaskPlan.parse("plan:\\nsearch web for one step") == nil,
+                     "A one-step plan must be rejected.")
+        precondition(STARKTaskPlan.parse("""
+        plan:
+        search web for valid
+        arbitrary command: must fail
+        """) == nil, "Unknown commands must invalidate the entire plan.")
+        precondition(STARKTaskPlan.parse("""
+        plan:
+        search web for one
+        search web for two
+        search web for three
+        search web for four
+        search web for five
+        search web for six
+        """) == nil, "Plans must be capped at five steps.")
+
         let expiringBroker = STARKToolPermissionBroker(approvalLifetime: 1)
         let expiringApproval = expiringBroker.approve(copyRequest, userConfirmed: true)!
         Thread.sleep(forTimeInterval: 1.1)
