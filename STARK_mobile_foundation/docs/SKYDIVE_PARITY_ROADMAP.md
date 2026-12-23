@@ -1,6 +1,6 @@
 # STARK — Skydive capability parity roadmap
 
-This roadmap tracks the major user-facing capabilities requested for STARK. It is a capability-parity target, not a claim that every feature is already implemented. STARK is iPad-first and must use public iPadOS APIs; it cannot promise unrestricted desktop-style control of other apps.
+This roadmap tracks the user-facing capabilities requested for STARK. It is a capability-parity target, not a claim that every feature is already implemented. STARK is iPad-first and must use public iPadOS APIs; it cannot promise unrestricted desktop-style control of other apps.
 
 ## Delivery order
 
@@ -20,20 +20,26 @@ This roadmap tracks the major user-facing capabilities requested for STARK. It i
 
 Current implementation in PR #5/#6: user-started ReplayKit broadcast, on-device Vision OCR at <=1 frame/sec, and a bounded versioned JSON snapshot containing up to 32 text regions with normalized coordinates/confidence. Only the latest OCR snapshot is shared through the private App Group; no screen images are persisted or uploaded. The user explicitly adds extracted text to the chat draft. Semantic icon/control recognition and visual overlays are not yet implemented. Physical-device ReplayKit/App Group verification remains pending.
 
-### 2. Real-time multimodal voice and vision
+### 2. Multistep task execution and app handoff
+**Implemented in PR #8 (pending CI/device verification):**
+- Open a validated HTTPS universal link. iPadOS may route it to an associated app if that app declares support for the link; otherwise it opens a browser.
+- Search the web by converting a bounded natural-language query into a browser search URL after preview and confirmation.
+- Share exact text through Apple's system share sheet. The user selects the destination app and completes sending there.
+- Copy exact text to the system clipboard.
+- All actions require request-bound, single-use, 30-second approvals and a visible review screen.
+- No silent messaging, arbitrary cross-app typing/tapping, or bypass of app permissions.
+
+**Next milestones:**
+- Build an in-app browser workspace for user-visible navigation, page reading, and review-before-fill form assistance.
+- Add structured task plans (steps, preconditions, expected outcomes, user approvals) and verify each step before proceeding.
+- Add supported App Intents/Shortcuts integrations where target apps expose them, with per-action user confirmation.
+- Add task pause, cancel, retry, and clear execution history.
+
+### 3. Real-time multimodal voice and vision
 - Combine user speech, screen context, and text instructions within a single session.
 - Explicit microphone and broadcast controls; show which inputs are active.
 - Interruption, pause, resume, and user takeover.
 - Keep Local Brain as the default. Cloud inference remains optional, separately consented, and unavailable until adult-supervised backend setup and privacy gates pass.
-
-### 3. Safe interaction and action execution
-**Implemented in PR #7 (pending CI/device verification):**
-- Open a validated HTTPS link after showing the exact URL and receiving a direct confirmation tap.
-- Copy exact text after showing the complete text and receiving a direct confirmation tap.
-- Approval is request-bound, single-use, expires after 30 seconds, and is consumed before execution.
-- Local audit log stores action type, timestamp, and outcome only; it does not store the URL or copied content.
-- HTTPS validation rejects non-HTTPS schemes, whitespace, and embedded credentials; copied text is capped at 4,000 UTF-8 bytes.
-- All other capabilities remain disabled. No shell/scripts, file mutation, purchases, messages, or unrestricted cross-app automation.
 
 ### 4. Visual guidance and annotations
 - Screen-relative pointers, highlights, circles, and explanatory overlays.
