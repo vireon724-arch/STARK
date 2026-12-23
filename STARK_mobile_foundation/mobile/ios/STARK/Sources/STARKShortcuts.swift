@@ -33,9 +33,15 @@ enum STARKShortcutHandoff {
 struct STARKPrepareWebSearchIntent: AppIntent {
     static var title: LocalizedStringResource = "Prepare web search in STARK"
     static var description = IntentDescription("Opens STARK with a search query ready for your review.")
+    @available(iOS, deprecated: 26.0)
     static var openAppWhenRun: Bool = true
+    @available(iOS 26.0, *)
+    static var supportedModes: IntentModes { .foreground }
 
     @Parameter(title: "Search query") var query: String
+    static var parameterSummary: some ParameterSummary {
+        Summary("Prepare a web search for \\(.$query)")
+    }
 
     func perform() async throws -> some IntentResult {
         guard let request = STARKToolActionRequest(capability: .searchWeb, payload: query) else {
@@ -49,9 +55,15 @@ struct STARKPrepareWebSearchIntent: AppIntent {
 struct STARKPrepareOpenLinkIntent: AppIntent {
     static var title: LocalizedStringResource = "Prepare link in STARK"
     static var description = IntentDescription("Opens STARK with an HTTPS link ready for your review.")
+    @available(iOS, deprecated: 26.0)
     static var openAppWhenRun: Bool = true
+    @available(iOS 26.0, *)
+    static var supportedModes: IntentModes { .foreground }
 
     @Parameter(title: "HTTPS link") var link: String
+    static var parameterSummary: some ParameterSummary {
+        Summary("Prepare this link in STARK: \\(.$link)")
+    }
 
     func perform() async throws -> some IntentResult {
         guard let request = STARKToolActionRequest(capability: .openHTTPSLink, payload: link) else {
