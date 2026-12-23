@@ -35,8 +35,6 @@ struct STARKPrepareWebSearchIntent: AppIntent {
     static var description = IntentDescription("Opens STARK with a search query ready for your review.")
     @available(iOS, deprecated: 26.0)
     static var openAppWhenRun: Bool = true
-    @available(iOS 26.0, *)
-    static var supportedModes: IntentModes { .foreground }
 
     @Parameter(title: "Search query") var query: String
     static var parameterSummary: some ParameterSummary {
@@ -57,8 +55,6 @@ struct STARKPrepareOpenLinkIntent: AppIntent {
     static var description = IntentDescription("Opens STARK with an HTTPS link ready for your review.")
     @available(iOS, deprecated: 26.0)
     static var openAppWhenRun: Bool = true
-    @available(iOS 26.0, *)
-    static var supportedModes: IntentModes { .foreground }
 
     @Parameter(title: "HTTPS link") var link: String
     static var parameterSummary: some ParameterSummary {
