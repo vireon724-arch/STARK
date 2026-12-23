@@ -14,6 +14,7 @@ struct ContentView: View {
     @AppStorage("stark.hasSeenLocalOnboarding") private var hasSeenLocalOnboarding = false
     @State private var showOnboarding = false
     @State private var showPermissions = false
+    @State private var pendingTaskAction: STARKToolActionRequest?
     @State private var showPairingAdmin = false
     @State private var showRemoteBrain = false
     @State private var showClearConfirmation = false
@@ -49,8 +50,10 @@ struct ContentView: View {
                         Image(systemName: "lock.shield")
                     }
                     .accessibilityLabel("Tool permissions")
-                    .sheet(isPresented: $showPermissions) {
-                        ToolPermissionsView()
+                    .sheet(isPresented: $showPermissions, onDismiss: {
+                        pendingTaskAction = nil
+                    }) {
+                        ToolPermissionsView(initialRequest: pendingTaskAction)
                     }
                     Button {
                         showPairingAdmin = true
@@ -384,7 +387,12 @@ struct ContentView: View {
             Button {
                 let text = draft
                 draft = ""
-                Task { await brain.sendText(text) }
+                if let action = STARKTaskCommandParser.parse(text) {
+                    pendingTaskAction = action
+                    showPermissions = true
+                } else {
+                    Task { await brain.sendText(text) }
+                }
             } label: {
                 Image(systemName: "arrow.up.circle.fill").font(.title)
             }
