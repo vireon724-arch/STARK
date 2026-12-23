@@ -29,8 +29,13 @@ Current implementation in PR #5/#6: user-started ReplayKit broadcast, on-device 
 - All actions require request-bound, single-use, 30-second approvals and a visible review screen.
 - No silent messaging, arbitrary cross-app typing/tapping, or bypass of app permissions.
 
+**In-app browser workspace added in PR #9 (pending CI/device verification):**
+- User-visible WKWebView workspace with HTTPS-only navigation, search, back/forward/reload, and session-only website storage.
+- User-triggered extraction of visible document body text only, bounded to 8 KB. It does not read form values, password fields, hidden page data, or cookies.
+- Extracted page text is labeled untrusted, shown for review, and only enters the chat draft after the user taps Add to chat.
+
 **Next milestones:**
-- Build an in-app browser workspace for user-visible navigation, page reading, and review-before-fill form assistance.
+- Add review-before-fill form assistance that only targets visible, non-sensitive fields and requires per-field confirmation.
 - Add structured task plans (steps, preconditions, expected outcomes, user approvals) and verify each step before proceeding.
 - Add supported App Intents/Shortcuts integrations where target apps expose them, with per-action user confirmation.
 - Add task pause, cancel, retry, and clear execution history.
