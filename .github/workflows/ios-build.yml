@@ -39,6 +39,13 @@ jobs:
       - name: Compile cloud gateway
         working-directory: STARK_mobile_foundation/cloud
         run: python -m compileall -q app.py test_app.py
+      - name: Validate production Docker Compose configuration
+        working-directory: STARK_mobile_foundation/cloud
+        env:
+          REDIS_PASSWORD: ci-test-password
+        run: |
+          cp .env.example .env
+          docker compose -f compose.yaml config --quiet
       - name: Run cloud gateway validation tests
         working-directory: STARK_mobile_foundation/cloud
         run: python -m unittest -v test_app
