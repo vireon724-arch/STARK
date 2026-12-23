@@ -220,6 +220,7 @@ struct ToolPermissionsView: View {
                     Text("search web for a topic")
                     Text("copy text: a short note")
                     Text("Use 2–5 separate command lines after plan:. Every step gets its own review and approval.")
+                    Text("Siri and the Shortcuts app can also prepare a web search or HTTPS link in STARK. Those intents only stage the request; the same in-app confirmation is still required.")
                     Text("These exact prefixes are recognized locally in the chat composer. All matching commands open the same confirmation screen.")
                 }
 
