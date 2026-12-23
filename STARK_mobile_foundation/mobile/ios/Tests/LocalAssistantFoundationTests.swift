@@ -117,8 +117,10 @@ enum LocalAssistantFoundationTests {
         precondition(plan?.steps.count == 2, "A valid plan must contain two bounded actions.")
         precondition(plan?.steps[0].capability == .searchWeb)
         precondition(plan?.steps[1].capability == .copyText)
-        precondition(STARKTaskPlan.parse("plan:\\nsearch web for one step") == nil,
-                     "A one-step plan must be rejected.")
+        precondition(STARKTaskPlan.parse("""
+        plan:
+        search web for one step
+        """) == nil, "A one-step plan must be rejected.")
         precondition(STARKTaskPlan.parse("""
         plan:
         search web for valid
