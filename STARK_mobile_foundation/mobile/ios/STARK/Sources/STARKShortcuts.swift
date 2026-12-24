@@ -8,25 +8,38 @@ extension Notification.Name {
 /// A short-lived local handoff from Siri/Shortcuts to STARK's normal review UI.
 /// The handoff stores only the pending action type and user-provided payload.
 enum STARKShortcutHandoff {
-    private static let kindKey = "stark.shortcut.pendingKind.v1"
-    private static let payloadKey = "stark.shortcut.pendingPayload.v1"
+    private static let handoffKey = "stark.shortcut.pendingHandoff.v1"
+
+    private struct PendingHandoff: Codable {
+        let kind: String
+        let payload: String
+    }
 
     static func stage(kind: String, payload: String) {
-        UserDefaults.standard.set(kind, forKey: kindKey)
-        UserDefaults.standard.set(payload, forKey: payloadKey)
+        guard (kind == "search" || kind == "open"),
+              !payload.isEmpty,
+              payload.utf8.count <= 4_000,
+              let encoded = try? JSONEncoder().encode(PendingHandoff(kind: kind, payload: payload)) else {
+            return
+        }
+        // Store one encoded value so kind/payload cannot be observed as a mismatched pair.
+        UserDefaults.standard.set(encoded, forKey: handoffKey)
         DispatchQueue.main.async {
             NotificationCenter.default.post(name: .starkShortcutTaskRequested, object: nil)
         }
     }
 
     static func consume() -> (kind: String, payload: String)? {
-        guard let kind = UserDefaults.standard.string(forKey: kindKey),
-              let payload = UserDefaults.standard.string(forKey: payloadKey) else {
+        guard let encoded = UserDefaults.standard.data(forKey: handoffKey),
+              let handoff = try? JSONDecoder().decode(PendingHandoff.self, from: encoded),
+              (handoff.kind == "search" || handoff.kind == "open"),
+              !handoff.payload.isEmpty,
+              handoff.payload.utf8.count <= 4_000 else {
+            UserDefaults.standard.removeObject(forKey: handoffKey)
             return nil
         }
-        UserDefaults.standard.removeObject(forKey: kindKey)
-        UserDefaults.standard.removeObject(forKey: payloadKey)
-        return (kind, payload)
+        UserDefaults.standard.removeObject(forKey: handoffKey)
+        return (handoff.kind, handoff.payload)
     }
 }
 
