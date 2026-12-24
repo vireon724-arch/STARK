@@ -112,6 +112,10 @@ struct ContentView: View {
             }
             .onAppear {
                 showOnboarding = !hasSeenLocalOnboarding
+                handleShortcutHandoff()
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .starkShortcutTaskRequested)) { _ in
+                handleShortcutHandoff()
             }
             .onChange(of: scenePhase) { _, phase in
                 if phase == .background {
@@ -572,6 +576,23 @@ struct ContentView: View {
         recognitionRequest = nil
         isListening = false
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+    }
+
+    private func handleShortcutHandoff() {
+        guard let handoff = STARKShortcutHandoff.consume() else { return }
+        let capability: STARKToolCapability
+        switch handoff.kind {
+        case "search": capability = .searchWeb
+        case "open": capability = .openHTTPSLink
+        default: return
+        }
+        guard let request = STARKToolActionRequest(capability: capability, payload: handoff.payload) else {
+            voiceInputStatus = "The Shortcuts request was invalid or exceeded STARK's safety limits."
+            return
+        }
+        pendingTaskAction = request
+        pendingTaskPlan = nil
+        showPermissions = true
     }
 
     private var canSendDraft: Bool {

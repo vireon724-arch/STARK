@@ -40,6 +40,13 @@ Current implementation in PR #5/#6: user-started ReplayKit broadcast, on-device 
 - Add supported App Intents/Shortcuts integrations where target apps expose them, with per-action user confirmation.
 - Add task pause, cancel, retry, and clear execution history.
 
+**Siri and Shortcuts handoff added in PR #12 (pending CI/device verification):**
+- Adds App Intents for preparing a bounded web search or HTTPS link.
+- Adds App Shortcuts phrases for Siri/Shortcuts discovery.
+- The intent stages the user-provided payload locally and opens STARK; the app routes it into the same exact-payload, single-use approval screen used by chat commands.
+- The intent itself does not open the link or perform the search. The user must review and confirm inside STARK.
+- App Intents discovery, cold-launch handoff, and physical iPad behavior require exact-head CI and device verification.
+
 **Bounded multi-step plans added in PR #11 (pending CI/device verification):**
 - The chat composer accepts `plan:` followed by 2–5 supported action commands, one per line.
 - The parser rejects unknown commands or plans outside the step limit; it does not ask the model to invent executable actions.
