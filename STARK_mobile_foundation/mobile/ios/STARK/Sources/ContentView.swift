@@ -113,6 +113,9 @@ struct ContentView: View {
             }
             .onChange(of: scenePhase) { _, phase in
                 if phase == .background {
+                    // Stop capture and speech immediately when STARK leaves the foreground.
+                    stopListening()
+                    speechSynthesizer.stopSpeaking(at: .immediate)
                     Task { await brain.handleMemoryPressureOrBackgrounding() }
                 }
             }
@@ -376,7 +379,7 @@ struct ContentView: View {
                         .font(.title)
                 }
                 .accessibilityLabel(isListening ? "Stop voice input" : "Start voice input")
-                .accessibilityHint("Uses on-device speech recognition when supported.")
+                .accessibilityHint("Tap to speak. The final transcript is sent automatically; STARK reads its reply aloud. Voice action commands still require on-screen approval.")
                 .disabled(!brain.isReady || brain.isGenerating)
                 TextField("Message STARK…", text: $draft, axis: .vertical)
                 .lineLimit(1...4)
@@ -482,6 +485,10 @@ struct ContentView: View {
     }
 
     private func startListening() {
+        guard scenePhase == .active else {
+            voiceInputStatus = "Bring STARK to the foreground before starting voice input."
+            return
+        }
         guard let speechRecognizer, speechRecognizer.isAvailable,
               speechRecognizer.supportsOnDeviceRecognition else {
             voiceInputStatus = "On-device speech recognition is unavailable for the current language."
@@ -504,6 +511,12 @@ struct ContentView: View {
                     return
                 }
                 DispatchQueue.main.async {
+                    // Permission callbacks may arrive after the user backgrounds STARK.
+                    // Never start a microphone session from a stale authorization callback.
+                    guard scenePhase == .active else {
+                        voiceInputStatus = "Voice input cancelled because STARK is no longer active."
+                        return
+                    }
                     beginOnDeviceRecognition(using: speechRecognizer)
                 }
             }
@@ -534,13 +547,16 @@ struct ContentView: View {
             recognitionTask = recognizer.recognitionTask(with: request) { result, error in
                 DispatchQueue.main.async {
                     if let result {
-                        draft = String(result.bestTranscription.formattedString.prefix(4_000))
+                        let transcript = String(result.bestTranscription.formattedString.prefix(4_000))
+                        draft = transcript
+                        if result.isFinal {
+                            stopListening()
+                            voiceInputStatus = "Voice command received. Processing on this iPad…"
+                            Task { await submitVoiceTranscript(transcript) }
+                        }
                     }
-                    if let error {
+                    if let error, isListening {
                         voiceInputStatus = "Voice input stopped: \(error.localizedDescription)"
-                        stopListening()
-                    } else if result?.isFinal == true {
-                        voiceInputStatus = "Voice input ready."
                         stopListening()
                     }
                 }
@@ -548,6 +564,35 @@ struct ContentView: View {
         } catch {
             voiceInputStatus = "Could not start microphone: \(error.localizedDescription)"
             stopListening()
+        }
+    }
+
+    /// Sends a completed user-started voice turn without requiring a keyboard tap.
+    /// Parsed actions still open the existing exact-payload confirmation sheet.
+    private func submitVoiceTranscript(_ transcript: String) async {
+        let clean = transcript.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !clean.isEmpty, clean.utf8.count <= 4_000 else {
+            voiceInputStatus = "No usable voice text was recognized."
+            return
+        }
+
+        draft = ""
+        if let action = STARKTaskCommandParser.parse(clean) {
+            pendingTaskAction = action
+            showPermissions = true
+            voiceInputStatus = "Review the requested action and approve it on screen."
+            return
+        }
+
+        let previousAssistantID = brain.lines.last(where: { $0.kind == .assistant })?.id
+        await brain.sendText(clean)
+        if let reply = brain.lines.last(where: {
+            $0.kind == .assistant && $0.id != previousAssistantID
+        })?.text {
+            voiceInputStatus = "Reply ready. Speaking aloud…"
+            speak(reply)
+        } else {
+            voiceInputStatus = "Voice turn completed. No new spoken reply was produced."
         }
     }
 

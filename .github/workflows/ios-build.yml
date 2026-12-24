@@ -19,7 +19,7 @@ on:
 
 concurrency:
   group: stark-ios-${{ github.event_name }}-${{ github.event.pull_request.head.ref || github.ref_name }}
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 permissions:
   contents: read
@@ -39,12 +39,19 @@ jobs:
       - name: Compile cloud gateway
         working-directory: STARK_mobile_foundation/cloud
         run: python -m compileall -q app.py test_app.py
+      - name: Validate production Docker Compose configuration
+        working-directory: STARK_mobile_foundation/cloud
+        env:
+          REDIS_PASSWORD: ci-test-password
+        run: |
+          cp .env.example .env
+          docker compose -f compose.yaml config --quiet
       - name: Run cloud gateway validation tests
         working-directory: STARK_mobile_foundation/cloud
         run: python -m unittest -v test_app
 
   host-macos:
-    runs-on: macos-15
+    runs-on: macos-15-intel
     timeout-minutes: 20
 
     steps:
@@ -87,7 +94,7 @@ jobs:
             "$RUNNER_TEMP/stark-python/bin/python" -m unittest -v test_mobile_pairing_macos_keystore
 
   build:
-    runs-on: macos-15
+    runs-on: macos-15-intel
     timeout-minutes: 30
 
     steps:
