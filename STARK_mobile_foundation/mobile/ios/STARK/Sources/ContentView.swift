@@ -485,6 +485,10 @@ struct ContentView: View {
     }
 
     private func startListening() {
+        guard scenePhase == .active else {
+            voiceInputStatus = "Bring STARK to the foreground before starting voice input."
+            return
+        }
         guard let speechRecognizer, speechRecognizer.isAvailable,
               speechRecognizer.supportsOnDeviceRecognition else {
             voiceInputStatus = "On-device speech recognition is unavailable for the current language."
@@ -507,6 +511,12 @@ struct ContentView: View {
                     return
                 }
                 DispatchQueue.main.async {
+                    // Permission callbacks may arrive after the user backgrounds STARK.
+                    // Never start a microphone session from a stale authorization callback.
+                    guard scenePhase == .active else {
+                        voiceInputStatus = "Voice input cancelled because STARK is no longer active."
+                        return
+                    }
                     beginOnDeviceRecognition(using: speechRecognizer)
                 }
             }
